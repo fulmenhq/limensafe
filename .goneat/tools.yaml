@@ -21,7 +21,7 @@ scopes:
       - yq
       - go
       - go-licenses
-      # golangci-lint: installed via official golangci-lint-action in CI
+      # golangci-lint: provided by the CI runner image
       - yamlfmt
       - prettier
       - gosec
@@ -43,7 +43,7 @@ scopes:
       - yq
       - go
       - go-licenses
-      # golangci-lint: installed via official golangci-lint-action in CI
+      # golangci-lint: provided by the CI runner image
       - yamlfmt
       - prettier
   sbom:
@@ -137,7 +137,7 @@ tools:
         - go-install
     version_scheme: semver
     minimum_version: 2.0.0
-    recommended_version: 2.4.0
+    recommended_version: 2.14.0
   gosec:
     name: gosec
     description: Go security checker
