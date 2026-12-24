@@ -57,6 +57,7 @@ Add `set -euo pipefail` at the top of every multi-line `run` script. This catche
 4. **native-linux-smoke**: Checks the v0.5.20 image and CLI on native Linux amd64 and arm64
 5. **native-host-smoke**: Builds and exercises the CLI natively on Windows amd64/arm64 and Darwin arm64 (no Linux container)
 6. **native-platform-gate**: Fails unless both matrix jobs succeed across all five cells
+7. **release-tag-tests**: Exercises release-tag guards with throwaway keys on Ubuntu
 
 The `*-s` runner labels name GitHub-provisioned ephemeral hosted runners registered for the estate. `.github/actionlint.yaml` only lets actionlint parse those custom labels; its `self-hosted-runner` key does not mean these machines are self-hosted. CI asserts the actual host architecture and exact Go version (`go1.26.12`) in each native cell. The five-platform result is required before merging or releasing.
 
