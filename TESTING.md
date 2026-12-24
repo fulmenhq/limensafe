@@ -226,25 +226,21 @@ func TestFeature(t *testing.T) {
 
 ## CI
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-runs on every push and PR to `main` as three jobs:
+[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
+The Linux jobs check formatting, verify the runner’s golangci-lint version,
+and run `make lint`, `make test`, `make build`, `make test-standalone-binary`
+and `make bootstrap-smoke`. A separate job exercises release-tag guards
+with throwaway keys.
 
-1. **`format-check`** — `goneat format --check` (unified front-door that
-   drives yamlfmt + prettier internally with goneat-pinned settings;
-   container-based, foundation tools pre-installed in
-   `ghcr.io/fulmenhq/goneat-tools-runner`)
-2. **`build-test`** (needs `format-check`) — `make fmt` + `git diff --exit-code`
-   to catch unformatted code, then `make lint` (golangci-lint v2.4.0),
-   `make test`, `make build`, `make test-standalone-binary` to catch
-   embedded-asset issues in the shipped binary
-3. **`bootstrap-smoke`** (needs `build-test`) — `make bootstrap-smoke`,
-   the end-to-end CLI smoke from a freshly built binary
+The native platform gate requires all five Linux, Windows and macOS cells
+to pass. See [CI configuration](docs/development/ci.md#ci-jobs) for the
+platforms, runner image and exact tool versions.
 
 Release builds ([`.github/workflows/release.yml`](.github/workflows/release.yml))
 trigger on `v*` tag push; produce 6-platform binaries + checksum
 manifests; publish a draft GitHub Release for the manual signing flow.
 
-**Required**: all three CI jobs must pass before merge to `main`.
+All CI jobs must pass before merge to `main`.
 
 ## Troubleshooting
 

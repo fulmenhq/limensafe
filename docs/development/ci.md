@@ -4,20 +4,20 @@ This document explains the CI/CD setup for this repository.
 
 ## Container-Based CI Pattern
 
-This repository pins the **goneat-tools-runner container** (`ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7`) for Linux CI jobs. Native Linux amd64 and arm64 jobs verify goneat v0.6.1 and the tools listed below; the image tag alone is not a tool-version receipt.
+This repository pins the **goneat-tools-runner container** (`ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20`) for Linux CI jobs. Native Linux amd64 and arm64 jobs verify goneat v0.6.12 and the tools listed below; the image tag alone is not a tool-version receipt.
 
 ### Why Containers?
 
 The Linux matrix checks these tools inside the image before building:
 
-- `goneat` v0.6.1 - formatting and diagnostics
+- `goneat` v0.6.12 - formatting and diagnostics
 - `sfetch` - verified tool fetching
 - `prettier` - Markdown/JSON formatting
 - `yamlfmt` - YAML formatting
 - `jq` / `yq` - JSON/YAML processing
 - `rg` (ripgrep) - Fast search
 
-The container supplies those tools without installing each one in the workflow. Go and the CI-pinned golangci-lint are set up separately.
+The container supplies those tools without installing each one in the workflow. The runner also provides golangci-lint v2.14.0. CI sets up Go separately.
 
 ### Container Permissions (`--user 1001`)
 
@@ -25,7 +25,7 @@ This template uses `options: --user 1001` for `goneat-tools-runner` container jo
 
 ```yaml
 container:
-  image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7
+  image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20
   options: --user 1001
 ```
 
@@ -54,13 +54,14 @@ Add `set -euo pipefail` at the top of every multi-line `run` script. This catche
 1. **format-check**: Validates formatting using container tools (yamlfmt, prettier)
 2. **build-test**: Builds and tests the application using container tools + goneat
 3. **bootstrap-smoke**: Exercises the built CLI end to end in the Linux image
-4. **native-linux-smoke**: Checks the v0.5.7 image and CLI on native Linux amd64 and arm64
+4. **native-linux-smoke**: Checks the v0.5.20 image and CLI on native Linux amd64 and arm64
 5. **native-host-smoke**: Builds and exercises the CLI natively on Windows amd64/arm64 and Darwin arm64 (no Linux container)
 6. **native-platform-gate**: Fails unless both matrix jobs succeed across all five cells
+7. **release-tag-tests**: Exercises release-tag guards with throwaway keys on Ubuntu
 
-The `*-s` runner labels name GitHub-provisioned ephemeral hosted runners registered for the estate. `.github/actionlint.yaml` only lets actionlint parse those custom labels; its `self-hosted-runner` key does not mean these machines are self-hosted. CI asserts the actual host architecture and Go patch (at least 1.25.13) rather than trusting the label or `1.25.x` selector alone. The five-platform result is required before merging or releasing.
+The `*-s` runner labels name GitHub-provisioned ephemeral hosted runners registered for the estate. `.github/actionlint.yaml` only lets actionlint parse those custom labels; its `self-hosted-runner` key does not mean these machines are self-hosted. CI asserts the actual host architecture and exact Go version (`go1.26.12`) in each native cell. The five-platform result is required before merging or releasing.
 
-Note: `actions/setup-go` selects Go 1.25.x inside the container jobs. CI explicitly installs its tested golangci-lint v2.4.0 pin with `golangci-lint-action` instead of relying on the image's newer version.
+`actions/setup-go` selects Go 1.26.12 inside the container jobs. The build job checks the runner’s golangci-lint version before running `make lint`.
 
 ### Local Development
 
@@ -70,7 +71,7 @@ For local development, you have two options:
 
    ```bash
    docker run --rm -v "$(pwd)":/work -w /work --entrypoint "" \
-     ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7 yamlfmt -lint .
+     ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20 yamlfmt -lint .
    ```
 
 2. **Install tools locally via sfetch + goneat**:
@@ -84,7 +85,7 @@ For local development, you have two options:
    sfetch --self-verify
 
    # Install goneat via sfetch
-   sfetch --repo fulmenhq/goneat --tag v0.6.1 --dest-dir "$HOME/.local/bin"
+   sfetch --repo fulmenhq/goneat --tag v0.6.12 --dest-dir "$HOME/.local/bin"
 
    # Install foundation tools via goneat
    goneat doctor tools --scope foundation --install --install-package-managers --yes

@@ -45,7 +45,7 @@ No existing tool combines:
 
 ### Prerequisites
 
-- Go 1.25.13 or newer on the Go 1.25 build line
+- Go 1.26.12 or newer (CI uses 1.26.12)
 - `git` (used for staged-tree and tracked-archive surfaces)
 
 ### Build

@@ -20,7 +20,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.12"
       - name: Require crypto tools and exercise release-tag guards
         run: |
           set -euo pipefail
@@ -34,7 +34,7 @@ jobs:
   format-check:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7
+      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20
       # Use UID 1001 to match GitHub-hosted runner workspace ownership.
       options: --user 1001
     steps:
@@ -70,7 +70,7 @@ jobs:
     needs: [format-check]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7
+      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20
       options: --user 1001
     env:
       FULMEN_WORKSPACE_ROOT: ${{ github.workspace }}
@@ -87,7 +87,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.12"
       - name: Verify runner + Go toolchain
         run: |
           set -euo pipefail
@@ -104,16 +104,11 @@ jobs:
           set -euo pipefail
           make fmt
           git diff --exit-code
-      - name: Install golangci-lint (v2)
-        # Keep CI on the tested v2.4.0 action pin rather than the image's newer binary.
-        uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.4.0
-          args: --help
-      - name: Verify golangci-lint
+      - name: Verify runner golangci-lint
         run: |
           set -euo pipefail
           golangci-lint --version
+          golangci-lint --version | grep -F 'version 2.14.0 '
       - name: Lint
         run: |
           set -euo pipefail
@@ -138,7 +133,7 @@ jobs:
     needs: [build-test]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7
+      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20
       options: --user 1001
     env:
       FULMEN_WORKSPACE_ROOT: ${{ github.workspace }}
@@ -155,7 +150,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.12"
       - name: Verify toolchain
         run: |
           set -euo pipefail
@@ -195,7 +190,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.12"
       - name: Assert native host and exercise pinned image
         shell: bash
         env:
@@ -227,7 +222,7 @@ jobs:
             --env CGO_ENABLED=0 --env HOME=/ci-cache \
             --env GOPATH=/ci-cache/gopath --env GOCACHE=/ci-cache/go-build \
             --env FULMEN_WORKSPACE_ROOT=/work \
-            ghcr.io/fulmenhq/goneat-tools-runner:v0.5.7 <<'SMOKE'
+            ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20 <<'SMOKE'
           set -euo pipefail
           export PATH="/opt/host-go/bin:$PATH"
           test "$(id -u)" = 1001
@@ -238,12 +233,8 @@ jobs:
           test "$(go env GOOS)" = linux
           test "$(go env GOARCH)" = "$EXPECTED_ARCH"
           go version
-          go_patch="$(go env GOVERSION)"
-          case "$go_patch" in
-            go1.25.*) test "${go_patch#go1.25.}" -ge 13 ;;
-            *) echo "Unexpected Go version: $go_patch" >&2; exit 1 ;;
-          esac
-          test "$(goneat --version | head -n 1)" = "goneat v0.6.1"
+          test "$(go env GOVERSION)" = go1.26.12
+          test "$(goneat --version | head -n 1)" = "goneat v0.6.12"
           sfetch --version
           prettier --version
           yamlfmt --version
@@ -281,7 +272,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.12"
       - name: Assert native Windows and exercise CLI
         if: runner.os == 'Windows'
         shell: pwsh
@@ -299,10 +290,7 @@ jobs:
           }
           go version
           $goVersion = go env GOVERSION
-          if ($goVersion -notmatch '^go1\.25\.(\d+)$') {
-            throw "Unexpected Go version: $goVersion"
-          }
-          if ([int]($goVersion -split '\.')[2] -lt 13) {
+          if ($goVersion -ne 'go1.26.12') {
             throw "Unexpected Go version: $goVersion"
           }
           go test ./internal/server/...
@@ -332,11 +320,7 @@ jobs:
           test "$(go env GOOS)" = darwin
           test "$(go env GOARCH)" = "$EXPECTED_ARCH"
           go version
-          go_patch="$(go env GOVERSION)"
-          case "$go_patch" in
-            go1.25.*) test "${go_patch#go1.25.}" -ge 13 ;;
-            *) echo "Unexpected Go version: $go_patch" >&2; exit 1 ;;
-          esac
+          test "$(go env GOVERSION)" = go1.26.12
           go test ./internal/server/...
           make bootstrap-smoke
   native-platform-gate:
