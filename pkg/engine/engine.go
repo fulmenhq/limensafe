@@ -512,6 +512,7 @@ func (s *Scanner) coOccurrenceFindings(unit extractor.InputUnit, seen map[string
 		}
 		f := anchor
 		f.Severity = r.severity
+		f.Decision = s.decisionForSeverity(r.severity)
 		f.DetectorID = DetectorCoOccurrence
 		f.RuleID = r.id
 		f.EvidenceShape = "co_occurrence"

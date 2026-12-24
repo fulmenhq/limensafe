@@ -1191,6 +1191,49 @@ func TestScanModeReleaseUsesMediumBlockThreshold(t *testing.T) {
 	}
 }
 
+func TestScanReleaseCoOccurrenceDecision(t *testing.T) {
+	bin := buildLimensafeBinary(t)
+	fixture := t.TempDir()
+	terms := []string{"AcmeNorth", "AcmeSouth", "AcmeWest"}
+	mustWrite(t, filepath.Join(fixture, "sample.txt"), strings.Join(terms, "\n"))
+	catalogPath := filepath.Join(t.TempDir(), "catalog.yaml")
+	mustWrite(t, catalogPath, `$schema: https://schemas.fulmenhq.dev/limensafe/v1/catalog.schema.json
+catalog_id: test-combination
+schema_version: "1.0.0"
+default_severity: low
+entities:
+  - {id: e-first, class: codename, aliases: [AcmeNorth]}
+  - {id: e-second, class: codename, aliases: [AcmeSouth]}
+  - {id: e-third, class: codename, aliases: [AcmeWest]}
+co_occurrence_rules:
+  - rule_id: r-combination
+    terms: [e-first, e-second, e-third]
+    window_kind: file
+    severity_override: critical
+`)
+	payload, stdout, stderr := runScanForJSONWithStreams(t, bin, fixture, []string{
+		"scan", fixture, "--catalog", catalogPath, "--visibility", "public_oss", "--mode", "release",
+	}, 1)
+	for _, term := range terms {
+		if strings.Contains(stdout, term) || strings.Contains(stderr, term) {
+			t.Fatal("scan emitted matched text")
+		}
+	}
+	var blocks, warnings int
+	for _, f := range payload.Findings {
+		if f.DetectorID == "co-occurrence" && f.Severity == "critical" && f.Decision == "block" {
+			blocks++
+		} else if f.DetectorID != "co-occurrence" && f.Severity == "low" && f.Decision == "warn" {
+			warnings++
+		} else {
+			t.Fatalf("unexpected finding: %s %s %s", f.DetectorID, f.Severity, f.Decision)
+		}
+	}
+	if blocks != 1 || warnings != 3 {
+		t.Fatalf("got %d blocking combinations and %d term warnings, want 1 and 3", blocks, warnings)
+	}
+}
+
 func TestScanFindingsIncludeEntityID(t *testing.T) {
 	bin := buildLimensafeBinary(t)
 	fixture := t.TempDir()

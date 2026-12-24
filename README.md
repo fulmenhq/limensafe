@@ -488,7 +488,7 @@ Layered model — see [`docs/design/architecture.md`](docs/design/architecture.m
 
 ```
 L0 — Catalog        vocabulary bundles (private) + repo config (public)
-L1 — Engine         deterministic detectors over span graph
+L1 — Engine         deterministic detectors over input units
 L2 — CLI            scan / audit-publish / catalog / attest
 L3 — Hooks / CI     pre-commit, pre-push, GH Actions, goneat adapter
 ```
@@ -496,9 +496,12 @@ L3 — Hooks / CI     pre-commit, pre-push, GH Actions, goneat adapter
 v0 ships L0–L3. Forward direction is tracked in
 [`docs/roadmap.md`](docs/roadmap.md).
 
-V0 detectors: literal, slug, path-segment, regex, co-occurrence over a span
-graph. All deterministic. NER / ML detection deferred to v1+ as a phase-2
-plugin (likely Presidio or ONNX-runtime).
+The v0 engine uses deterministic literal, slug, path-segment and regex
+detectors. [Co-occurrence rules](docs/guides/authoring-a-catalog.md#co-occurrence-rules--the-triangulation-case)
+combine matches in the same input unit and use their own severity to decide
+whether to block. For file scans, the input unit is the whole file.
+
+NER / ML detection is deferred to a v1+ plugin (likely Presidio or ONNX-runtime).
 
 ## V0 Acceptance Corpus
 

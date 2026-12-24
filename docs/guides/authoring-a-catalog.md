@@ -160,27 +160,27 @@ substring-compatible behavior is intended.
 
 ## Co-occurrence rules — the triangulation case
 
-A token alone may be generic. Two below-threshold tokens together
-inside a window are almost always a confirmed leak. limensafe expresses
-this as a co-occurrence rule:
+A client name and a project codename can each be harmless on their own
+but sensitive together. Use a co-occurrence rule to give the combination
+its own severity. For example, if both entities below have low severity
+and the block threshold is high, each term produces a warning and the
+combination blocks the scan.
 
 ```yaml
 co_occurrence_rules:
-  - id: co-client-codename-1
-    entities: [e-client-1, e-codename-1]
-    window_lines: 100
-    severity: critical
-    notes: |
-      Client identity + internal codename within 100 lines of the same
-      file = engagement-identity disclosure regardless of either token's
-      individual severity.
+  - rule_id: r-cooccur-1
+    terms: [e-client-1, e-codename-1]
+    window_kind: file
+    severity_override: critical
 ```
 
-Co-occurrence dominates real-world leak reports. `acme` alone is the
-generic word for a placeholder; `horizon` alone is a common english
-word; `acme` and `horizon` in the same file within a 100-line window
-is a confirmed engagement-identity leak. The synthetic-acme corpus
-exercises this case in T6.
+Term order does not affect the decision. A lower-severity combination
+also cannot downgrade a blocking term.
+
+For file scans, the engine looks across the whole file. It accepts
+`near_n_chars` and `near_n_tokens` but does not enforce a distance limit.
+If any required term is `allowed_in` the current visibility, the engine
+skips that term and the combination cannot fire.
 
 Author co-occurrence rules for **identity + activity** pairs — for
 example, `client + codename`, `codename + region`, or
