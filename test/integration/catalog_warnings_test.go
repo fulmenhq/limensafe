@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,5 +134,72 @@ func checkBlockingWarning(t *testing.T, out, diag, want string) {
 	}
 	if strings.Count(diag, prefix) != 1 || !strings.Contains(diag, prefix+"archive-test-catalog ") || !strings.Contains(diag, want) || !strings.Contains(diag, "visibility=public_oss") {
 		t.Fatalf("want one warning containing %q, got %q", want, diag)
+	}
+}
+
+func writeInvalidRegexCatalog(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "invalid.yaml")
+	mustWrite(t, path, blockingCatalogYAML+`  - id: e-second
+    class: operational_pattern
+    regex_patterns: ['valid', '(SyntheticPrivate']
+`)
+	return path
+}
+
+func TestScanInvalidEntityRegexDiagnostics(t *testing.T) {
+	bin := buildLimensafeBinary(t)
+	root := t.TempDir()
+	initCommittedGitRepo(t, root, map[string]string{"sample.txt": "clean"})
+	cat := writeInvalidRegexCatalog(t)
+	for _, tc := range []struct {
+		name string
+		exit int
+	}{
+		{"scan", 2}, {"audit-publish", 2}, {"attest", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, diag := runScanExpectExit(t, bin, root, []string{tc.name, ".", "--catalog", cat}, tc.exit)
+			if out != "" || strings.Contains(diag, "SyntheticPrivate") || strings.Contains(diag, "error parsing regexp") || !strings.Contains(diag, "catalog[0].entity[1].regex_patterns[1]") {
+				t.Fatalf("expected only indexed regex diagnostic on stderr, stdout=%q stderr=%q", out, diag)
+			}
+		})
+	}
+}
+
+func TestAttestPreservesCatalogWarnings(t *testing.T) {
+	bin := buildLimensafeBinary(t)
+	root := t.TempDir()
+	initCommittedGitRepo(t, root, map[string]string{"sample.txt": "clean\n"})
+	mustWrite(t, filepath.Join(root, "sample.txt"), "SyntheticWillow\n")
+	runGit(t, root, "commit", "-qam", "change")
+	cat := writeAllowedCatalog(t)
+	args := []string{"attest", ".", "--catalog", cat, "--mode", "release", "--diff-base", "HEAD^"}
+	out, diag := runScanExpectExit(t, bin, root, args, 0)
+	checkBlockingWarning(t, out, diag, "cannot block")
+	if out != "" {
+		t.Fatalf("unexpected attest stdout: %q", out)
+	}
+	const record = ".limensafe/scan-attestation.json"
+	staged := gitOutput(t, root, "show", ":"+record)
+	if !json.Valid([]byte(staged)) || strings.Contains(staged, "catalog warning") || strings.Contains(staged, "SyntheticWillow") {
+		t.Fatal("expected staged attestation JSON without diagnostics or protected content")
+	}
+	// A separate blocking catalog makes the child fail. Its sibling's
+	// warning must still appear exactly once.
+	blocker := filepath.Join(t.TempDir(), "blocker.yaml")
+	mustWrite(t, blocker, strings.NewReplacer("archive-test-catalog", "blocking-catalog", "e-first", "e-blocker").Replace(blockingCatalogYAML))
+	out, diag = runScanExpectExit(t, bin, root, append(args, "--catalog", blocker), 1)
+	checkBlockingWarning(t, out, diag, "cannot block")
+	if gitOutput(t, root, "show", ":"+record) != staged {
+		t.Fatal("failed scan replaced the staged attestation")
+	}
+
+	// The warning prefix itself can contain a protected alias.
+	mustWrite(t, cat, strings.Replace(allowedCatalogYAML, "SyntheticWillow", "warning", 1))
+	_, _, direct := runScanForJSONWithStreams(t, bin, root, []string{"scan", ".", "--catalog", cat, "--mode", "release", "--diff", "--diff-base", "HEAD^"}, 0)
+	_, diag = runScanExpectExit(t, bin, root, args, 0)
+	if !strings.Contains(direct, "cannot block") || strings.Contains(diag, "warning") || strings.Count(diag, direct) != 1 {
+		t.Fatalf("expected the redacted scan diagnostic once, got %q", diag)
 	}
 }

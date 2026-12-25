@@ -170,15 +170,15 @@ func NewScannerWithOptions(catalogs []*catalog.Catalog, visibility string, opts 
 		return nil, fmt.Errorf("engine: block_threshold must be one of critical, high, medium, low, info")
 	}
 	s := &Scanner{visibility: visibility, blockThreshold: blockThreshold}
-	for _, c := range catalogs {
+	for ci, c := range catalogs {
 		if c == nil {
 			continue
 		}
 		entityStart, comboStart, allowStart := len(s.entities), len(s.coRules), len(s.allowlist)
-		for _, e := range c.Entities {
+		for ei, e := range c.Entities {
 			rule, err := buildEntityRule(c, e)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("engine: catalog[%d].entity[%d].%w", ci, ei, err)
 			}
 			s.entities = append(s.entities, rule)
 		}
@@ -260,10 +260,11 @@ func buildEntityRule(c *catalog.Catalog, e catalog.Entity) (entityRule, error) {
 	for _, token := range e.Tokens {
 		r.literals = append(r.literals, newLiteralRule(token, false, true))
 	}
-	for _, p := range e.RegexPatterns {
+	for i, p := range e.RegexPatterns {
 		re, err := regexp.Compile(p)
 		if err != nil {
-			return entityRule{}, fmt.Errorf("engine: entity %s regex %q: %w", e.ID, p, err)
+			// The regexp compiler includes private pattern text in its error.
+			return entityRule{}, fmt.Errorf("regex_patterns[%d]: regex does not compile", i)
 		}
 		r.regexes = append(r.regexes, re)
 	}

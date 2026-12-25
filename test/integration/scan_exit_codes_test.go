@@ -64,6 +64,11 @@ func TestScanExitCodeContract(t *testing.T) {
 			wantExit: 1,
 		},
 		{
+			name:     "invalid_entity_regex_exit_2",
+			args:     []string{"scan", cleanDir, "--catalog", writeInvalidRegexCatalog(t)},
+			wantExit: 2,
+		},
+		{
 			name:     "exit_2_invalid_skip_allowance_before_scan",
 			args:     []string{"scan", "/missing", "--catalog", builtinCatalog, "--allow-skip-reason", "ignored=1"},
 			wantExit: 2,
@@ -248,6 +253,12 @@ func TestScanOutputStreamContract(t *testing.T) {
 			args:              []string{"scan", cleanDir, "--catalog", writeAllowedCatalog(t)},
 			wantExit:          0,
 			wantStdoutJSON:    true,
+			wantStderrNonZero: true,
+		},
+		{
+			name:              "invalid_entity_regex_exit_2",
+			args:              []string{"scan", cleanDir, "--catalog", writeInvalidRegexCatalog(t)},
+			wantExit:          2,
 			wantStderrNonZero: true,
 		},
 		{

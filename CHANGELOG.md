@@ -35,6 +35,9 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
 
 ### Fixed
 
+- `attest` preserves scan warnings on stderr after successful scans.
+- Invalid entity regex diagnostics identify the catalog, entity and pattern
+  by index without exposing the pattern or compiler error.
 - Co-occurrence rules now use their own severity to decide whether to
   block. Scans using these rules may fail where they previously passed.
 

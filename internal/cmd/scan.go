@@ -83,7 +83,8 @@ stderr, which allowlist entry suppressed each match (redaction-safe).
 
 A catalog with no blocking rule at the effective visibility and threshold
 or a possible catch-all allowlist entry triggers a warning on stderr.
-Warnings leave JSON and exit codes unchanged.
+Warnings leave JSON and exit codes unchanged. Invalid entity regexes are
+reported by zero-based catalog, entity and pattern indexes.
 
 Exit codes:
   0 — scan completed; detection and applicable coverage gates passed
