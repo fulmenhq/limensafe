@@ -86,6 +86,10 @@ line per catalog with no blocking rule at the effective visibility and
 threshold or a possible catch-all allowlist entry. These checks leave
 stdout JSON, findings and exit codes unchanged.
 
+`attest` forwards the child scan’s stderr once on success or failure.
+Keep regex compilation errors value-free. Report the zero-based catalog,
+entity and pattern indexes only. The compiler error can include the pattern.
+
 Missing optional private catalogs in `warn` posture emit
 `kind: "config-warning"` records in stdout JSON. They are deliberately
 not stderr diagnostics, do not increment `summary.findings_total`, and

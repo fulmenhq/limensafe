@@ -61,6 +61,7 @@ type attestationScanMetadata struct {
 var attestCmd = &cobra.Command{
 	Use:   "attest [path]",
 	Short: "Run a local scan and write a scan attestation file",
+	Long:  "Run a local scan and write a scan attestation file. Scan diagnostics, including catalog warnings, go to stderr even when the scan succeeds.",
 	Args:  cobra.MaximumNArgs(1),
 	RunE:  runAttest,
 }
@@ -150,10 +151,13 @@ func runAttest(cmdObj *cobra.Command, args []string) error {
 	scan := exec.Command(os.Args[0], scanArgs...)
 	scan.Stdout = &stdout
 	scan.Stderr = &stderr
-	if err := scan.Run(); err != nil {
-		if stderr.Len() > 0 {
-			_, _ = fmt.Fprint(os.Stderr, stderr.String())
-		}
+	err = scan.Run()
+	// Forward the child's diagnostics once, including warnings on success.
+	// Redaction can change the warning prefix, so do not filter by text.
+	if stderr.Len() > 0 {
+		_, _ = os.Stderr.Write(stderr.Bytes())
+	}
+	if err != nil {
 		child, childErr := decodeAttestedScan(stdout.Bytes())
 		var childExit *exec.ExitError
 		if errors.As(err, &childExit) && childExit.ExitCode() == 1 && childErr == nil && child.Summary.Coverage.Status == "incomplete" && attestMode == "release" {

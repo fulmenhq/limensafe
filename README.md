@@ -280,6 +280,9 @@ make limensafe-attest
 git commit -m "chore(attest): refresh limensafe scan attestation"
 ```
 
+`attest` forwards scan diagnostics to stderr even on success. Catalog
+warnings and skip messages stay out of the attestation JSON.
+
 `limensafe verify-attestation --mode push` reads the attestation from the
 committed `HEAD:.limensafe/scan-attestation.json` blob, not the working tree.
 Push mode accepts an attestation bound to `HEAD`, or to `HEAD~1` only when
