@@ -145,9 +145,8 @@ func (v *EntityVariants) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-// CoOccurrenceRule fires when its constituent terms appear within the
-// declared window. See docs/design/catalog-schema.md for window_kind
-// semantics.
+// CoOccurrenceRule matches terms in the same input unit. The scanner
+// currently accepts proximity windows without enforcing a distance limit.
 type CoOccurrenceRule struct {
 	RuleID           string   `yaml:"rule_id"`
 	Description      string   `yaml:"description"`

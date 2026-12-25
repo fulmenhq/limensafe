@@ -30,6 +30,11 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
 - Go 1.25 remains the build line; release validation uses patched Go
   1.25.13 or newer. Native Linux smoke retains the musl runner v0.5.7.
 
+### Fixed
+
+- Co-occurrence rules now use their own severity to decide whether to
+  block. Scans using these rules may fail where they previously passed.
+
 ## [v0.2.0] — 2026-07-09
 
 **Theme**: First public release. v0.2.0 promotes the post-MVP feature

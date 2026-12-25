@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/fulmenhq/limensafe/pkg/catalog"
@@ -77,6 +78,64 @@ func TestScanUnitCoOccurrence(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected co-occurrence finding, got %#v", findings)
+	}
+}
+
+func TestCoOccurrenceDecisionUsesRuleSeverity(t *testing.T) {
+	unit := extractor.InputUnit{SourceID: "sample.txt", SourceKind: "file", Content: []byte("AcmeNorth AcmeSouth AcmeWest")}
+	for _, tc := range []struct {
+		name, threshold, firstSeverity, ruleSeverity, wantFirst, wantRule string
+	}{
+		{"escalate", "high", "low", "critical", DecisionWarn, DecisionBlock},
+		{"below threshold", "high", "high", "low", DecisionBlock, DecisionWarn},
+		{"custom threshold below rule", "medium", "low", "high", DecisionWarn, DecisionBlock},
+		{"custom threshold at rule", "medium", "low", "medium", DecisionWarn, DecisionBlock},
+		{"custom threshold above rule", "critical", "critical", "high", DecisionBlock, DecisionWarn},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &catalog.Catalog{
+				DefaultSeverity: "low",
+				Entities: []catalog.Entity{
+					{ID: "a", Aliases: []string{"AcmeNorth"}, SeverityOverride: tc.firstSeverity},
+					{ID: "b", Aliases: []string{"AcmeSouth"}},
+					{ID: "c", Aliases: []string{"AcmeWest"}},
+				},
+			}
+			scan := func() []Finding {
+				t.Helper()
+				s, err := NewScannerWithOptions([]*catalog.Catalog{c}, "public_oss", ScannerOptions{BlockThreshold: tc.threshold})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s.ScanUnit(unit)
+			}
+			termsOnly := scan()
+			if len(termsOnly) != 3 {
+				t.Fatalf("got %d term findings, want 3", len(termsOnly))
+			}
+			if termsOnly[0].Decision != tc.wantFirst {
+				t.Fatalf("first term decision = %s, want %s", termsOnly[0].Decision, tc.wantFirst)
+			}
+			for _, order := range [][]string{
+				{"a", "b", "c"}, {"a", "c", "b"}, {"b", "a", "c"},
+				{"b", "c", "a"}, {"c", "a", "b"}, {"c", "b", "a"},
+			} {
+				c.CoOccurrenceRules = []catalog.CoOccurrenceRule{{
+					RuleID: "r-combination", Terms: order, WindowKind: "file", SeverityOverride: tc.ruleSeverity,
+				}}
+				findings := scan()
+				if len(findings) != 4 {
+					t.Fatalf("order %v: got %d findings, want 4", order, len(findings))
+				}
+				if !slices.Equal(findings[:3], termsOnly) {
+					t.Errorf("order %v: term findings changed", order)
+				}
+				f := findings[3]
+				if f.DetectorID != DetectorCoOccurrence || f.Severity != tc.ruleSeverity || f.Decision != tc.wantRule {
+					t.Errorf("order %v: got %s %s %s, want co-occurrence %s %s", order, f.DetectorID, f.Severity, f.Decision, tc.ruleSeverity, tc.wantRule)
+				}
+			}
+		})
 	}
 }
 

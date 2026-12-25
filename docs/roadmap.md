@@ -122,8 +122,8 @@ Directional features (the maintainer team + prodmktg will pace):
   recognition for person/organization/location detection in
   unstructured content where catalog matching is insufficient. CGO=0
   via ONNX runtime or sidecar process (preserves the design pillar).
-- **Statistical co-occurrence** — beyond the v0 window-based co-occur
-  rules, statistical correlation between candidate tokens so the
+- **Statistical co-occurrence** — beyond the explicit v0 rules, use
+  statistical correlation between candidate tokens so the
   scanner can flag triangulation without an explicit rule for every
   combination.
 

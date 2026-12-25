@@ -153,9 +153,15 @@ should verify they intended boundaries to apply to the lowercased token.
 | `description`       | string | no          | Human-readable rationale (catalog-private, not in findings)           |
 | `terms`             | array  | yes         | Two or more entity IDs whose co-occurrence triggers the rule          |
 | `window_kind`       | enum   | yes         | `file` \| `hunk` \| `identifier` \| `near_n_chars` \| `near_n_tokens` |
-| `window_size`       | int    | conditional | Required when window*kind is `near_n*\*`                              |
+| `window_size`       | int    | conditional | Required for `near_n_chars` and `near_n_tokens`                       |
 | `severity_override` | enum   | yes         | Severity to apply when the rule fires                                 |
 | `apply_in`          | array  | no          | Visibility scopes where the rule applies. Default: all.               |
+
+The scanner compares the rule’s effective severity with `block_threshold`
+independently of each term’s decision. All terms must match in the same
+input unit. For file scans this means the whole file, even when the catalog
+specifies `near_n_chars` or `near_n_tokens`. A term marked `allowed_in` the
+current visibility is skipped and cannot satisfy the rule.
 
 ### Allowlist record (internal-brief, schema_version 1.1.0)
 
