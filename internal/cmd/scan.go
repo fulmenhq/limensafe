@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -79,6 +80,10 @@ When a catalog declares an allowlist (internal-brief), matches it covers are
 subtracted before findings are finalized; the counts ride
 scan_metadata.allowlist_suppressions(_by_entry). Use --explain to print, on
 stderr, which allowlist entry suppressed each match (redaction-safe).
+
+A catalog with no blocking rule at the effective visibility and threshold
+or a possible catch-all allowlist entry triggers a warning on stderr.
+Warnings leave JSON and exit codes unchanged.
 
 Exit codes:
   0 — scan completed; detection and applicable coverage gates passed
@@ -311,6 +316,7 @@ func runScan(cmdObj *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%w: build engine: %w", ErrConfigInvalid, err)
 	}
+	emitBlockingWarnings(scanner, redactor)
 
 	ctx, cancel := context.WithCancel(cmdObj.Context())
 	defer cancel()
@@ -1549,4 +1555,23 @@ func countBySurface(findings []output.Finding) map[string]int {
 		counts[f.Surface]++
 	}
 	return counts
+}
+
+func emitBlockingWarnings(scanner *engine.Scanner, redactor *output.Redactor) {
+	for _, w := range scanner.CatalogWarnings() {
+		message := fmt.Sprintf("catalog warning: catalog_id=%s", w.CatalogID)
+		if w.NoBlocker {
+			message += " cannot block"
+		}
+		message += fmt.Sprintf(" at visibility=%s block_threshold=%s", w.Visibility, w.BlockThreshold)
+		if w.NoBlocker {
+			message += fmt.Sprintf(": entities=%d allowed=%d below_threshold=%d", w.Entities, w.Allowed, w.BelowThreshold)
+		}
+		if w.PossibleCatchAllID != "" {
+			message += fmt.Sprintf(" (possible catch-all allowlist entry id=%s)", w.PossibleCatchAllID)
+		}
+		// Redact before escaping control characters in catalog-supplied IDs.
+		quoted := strconv.Quote(redactor.Redact(message))
+		writeDiag("%s\n", quoted[1:len(quoted)-1])
+	}
 }

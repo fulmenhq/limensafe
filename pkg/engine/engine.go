@@ -95,6 +95,7 @@ type Scanner struct {
 	entities       []entityRule
 	coRules        []coRule
 	allowlist      []allowRule
+	warnings       []CatalogWarning
 }
 
 // allowRule is one compiled catalog allowlist entry. Its match suppresses any
@@ -173,6 +174,7 @@ func NewScannerWithOptions(catalogs []*catalog.Catalog, visibility string, opts 
 		if c == nil {
 			continue
 		}
+		entityStart, comboStart, allowStart := len(s.entities), len(s.coRules), len(s.allowlist)
 		for _, e := range c.Entities {
 			rule, err := buildEntityRule(c, e)
 			if err != nil {
@@ -195,6 +197,7 @@ func NewScannerWithOptions(catalogs []*catalog.Catalog, visibility string, opts 
 			}
 			s.allowlist = append(s.allowlist, rule)
 		}
+		s.checkCatalog(c.CatalogID, s.entities[entityStart:], s.coRules[comboStart:], s.allowlist[allowStart:])
 	}
 	return s, nil
 }
@@ -492,7 +495,7 @@ func contentSurface(unit extractor.InputUnit) string {
 func (s *Scanner) coOccurrenceFindings(unit extractor.InputUnit, seen map[string]Finding) []Finding {
 	var findings []Finding
 	for _, r := range s.coRules {
-		if len(r.applyIn) > 0 && !r.applyIn[s.visibility] {
+		if !r.appliesAt(s.visibility) {
 			continue
 		}
 		var anchor Finding

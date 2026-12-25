@@ -54,6 +54,11 @@ func TestScanExitCodeContract(t *testing.T) {
 		wantExit int
 	}{
 		{
+			name:     "catalog_warning_exit_0",
+			args:     []string{"scan", cleanDir, "--catalog", writeAllowedCatalog(t)},
+			wantExit: 0,
+		},
+		{
 			name:     "exit_1_release_coverage_blocked",
 			args:     []string{"scan", coverageDir, "--catalog", builtinCatalog, "--mode", "release", "--max-file-size", "8"},
 			wantExit: 1,
@@ -238,6 +243,13 @@ func TestScanOutputStreamContract(t *testing.T) {
 	}
 
 	cases := []streamCase{
+		{
+			name:              "catalog_warning_exit_0",
+			args:              []string{"scan", cleanDir, "--catalog", writeAllowedCatalog(t)},
+			wantExit:          0,
+			wantStdoutJSON:    true,
+			wantStderrNonZero: true,
+		},
 		{
 			name:     "coverage_block_stdout_json_stderr_skip",
 			args:     []string{"scan", coverageDir, "--catalog", builtinCatalog, "--mode", "release", "--max-file-size", "8"},

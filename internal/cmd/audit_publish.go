@@ -58,6 +58,10 @@ Release mode requires complete selected-scope coverage or explicit reason
 ceilings (--allow-skip-reason REASON=N). Missing local objects or an unscanned
 primary baseline are not budgetable. --names-only conflicts with release mode.
 
+A catalog with no blocking rule at the effective visibility and threshold
+or a possible catch-all allowlist entry triggers a warning on stderr.
+Warnings leave JSON and exit codes unchanged. --names-only skips this check.
+
 Exit codes (the locked scan contract):
   0 — publish_safe: no leak-vector ref and no block-tier finding
   1 — not safe: leak-vector ref, block-tier finding, or incomplete release coverage
@@ -146,6 +150,9 @@ func runAuditPublish(cmdObj *cobra.Command, args []string) error {
 	scanner, err := engine.NewScannerWithOptions(cats, scanVisibility, engine.ScannerOptions{BlockThreshold: blockThreshold})
 	if err != nil {
 		return fmt.Errorf("%w: build engine: %w", ErrConfigInvalid, err)
+	}
+	if !auditNamesOnly {
+		emitBlockingWarnings(scanner, redactor)
 	}
 
 	ctx, cancel := context.WithCancel(cmdObj.Context())
