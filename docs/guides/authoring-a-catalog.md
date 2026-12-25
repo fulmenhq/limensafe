@@ -299,6 +299,27 @@ only; no codenames or repo names cross the boundary), generated ids are opaque,
 and re-running is idempotent. Pass `--require-resolution` for a stricter CI
 posture that aborts — before writing the output — when any mapping is unresolved.
 
+## Checking whether a catalog can block
+
+`scan` and `audit-publish` (except `--names-only`) check each loaded catalog
+separately, even when the built-in baseline is also active. A warning on
+stderr identifies the catalog, effective visibility and block threshold.
+It leaves findings, JSON and exit codes unchanged.
+
+A blocking entity needs a matcher, must be active at this visibility and
+must meet the threshold. A combination can also block when it applies here,
+meets the threshold and all its terms can match. The individual terms may
+have lower severity.
+
+The warning also names the first allowlist entry whose matches fully cover
+each of several unrelated sample strings. This heuristic catches obvious
+catch-alls. It can miss broad exceptions or flag a rule that happens to
+cover the samples. Review the named entry before changing it.
+
+Silence does not establish coverage. One working rule can keep a catalog
+quiet even when many others are suppressed. Test representative examples
+for each kind of content you need to protect.
+
 ## `.limensafeignore` is a secondary escape hatch
 
 `.limensafeignore` exists for legitimate in-tree exclusions: generated

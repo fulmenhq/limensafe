@@ -349,10 +349,16 @@ The `scan` subcommand exposes a stable contract designed for CI wrappers:
 
 - `stdout` — scan-result JSON (the formal output payload). Always parseable
   even on exit `1` (blocking findings). Never mixed with log lines.
-- `stderr` — diagnostics and progress. Empty in non-verbose happy-path runs.
+- `stderr` — diagnostics and progress.
   Skip events, catalog warnings, verbose (`-v`) DEBUG/INFO lines, and fatal
   config/runtime error prefixes are written here. Skip event paths/details are
   redacted before emission.
+
+Even a successful `scan` or `audit-publish` can warn on stderr when a
+catalog has no blocking rule at the current visibility and threshold or
+an allowlist entry appears to match everything. See
+[catalog warnings](docs/guides/authoring-a-catalog.md#checking-whether-a-catalog-can-block)
+for the limits of this check.
 
 This separation lets CI wrappers `tee`/archive the stdout JSON without
 filtering log lines:

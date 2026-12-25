@@ -72,14 +72,19 @@ is intentionally the safety net for errors outside the scan flow
 
 ### Output streams
 
-| Stream   | Content                                                                                                                                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stdout` | Scan-result JSON, always. Valid JSON even on exit `1`. Never mixed with log lines.                                                                                                                                          |
-| `stderr` | Diagnostics and progress. Empty in non-verbose happy-path runs without skips. Skip events, catalog hygiene warnings, verbose (`-v`) DEBUG/INFO, and fatal error prefixes are written here; skip paths/details are redacted. |
+| Stream   | Content                                                                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stdout` | Scan-result JSON, always. Valid JSON even on exit `1`. Never mixed with log lines.                                                                                                                                    |
+| `stderr` | Diagnostics and progress. Warnings can appear even on successful scans. Skip events, catalog hygiene warnings, verbose (`-v`) DEBUG/INFO, and fatal error prefixes are written here; skip paths/details are redacted. |
 
 CI wrappers tee/archive stdout JSON cleanly. Tests in
 `test/integration/scan_exit_codes_test.go::TestScanOutputStreamContract`
 assert no stream leakage.
+
+`scan` and `audit-publish` (except `--names-only`) emit one redacted stderr
+line per catalog with no blocking rule at the effective visibility and
+threshold or a possible catch-all allowlist entry. These checks leave
+stdout JSON, findings and exit codes unchanged.
 
 Missing optional private catalogs in `warn` posture emit
 `kind: "config-warning"` records in stdout JSON. They are deliberately

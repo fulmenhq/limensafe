@@ -10,6 +10,9 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
 
 ### Added
 
+- `scan` and `audit-publish` warn on stderr when a loaded catalog has no
+  blocking rule at the effective visibility and threshold or an allowlist
+  entry appears to match everything. Results and exit codes are unchanged.
 - Release-mode coverage gates for `scan` and `audit-publish`, with
   reason-specific skip ceilings and explicit coverage summaries.
 - Signed annotated release-tag tooling, committed public verification
