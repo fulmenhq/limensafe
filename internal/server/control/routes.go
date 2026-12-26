@@ -22,7 +22,7 @@ func (s *Server) registerRoutes() {
 
 		r.Get("/", handlers.Discovery())
 
-		// Signal injection (restricted allowlist + stripped grace period) via gofulmen/signals handler.
+		// Both routes share the same rate-limited signal dispatcher.
 		r.Post("/signal", handlers.Signal(s.signalHandler))
 
 		// Convenience endpoint for config reload (always triggers SIGHUP).

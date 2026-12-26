@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fulmenhq/gofulmen/signals"
+
 	apperrors "github.com/fulmenhq/limensafe/internal/errors"
 )
 
@@ -24,9 +26,18 @@ var allowedSignals = map[string]struct{}{
 
 func Signal(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Enforce the endpoint limit on the original body before normalizing it.
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, signals.MaxAdminRequestBodyBytes))
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "message": "", "error": "request body too large"})
+			return
+		}
 		var req signalRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			apperrors.RespondWithError(w, r, apperrors.WrapInvalidInput(r.Context(), err, "invalid request body"))
+		if err != nil || json.Unmarshal(raw, &req) != nil {
+			apperrors.RespondWithError(w, r, apperrors.NewInvalidInputError("invalid request body"))
 			return
 		}
 

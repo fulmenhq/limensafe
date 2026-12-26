@@ -45,24 +45,21 @@ func New(cfg config.ControlPlaneConfig, signalHandler http.Handler) *Server {
 	}
 
 	s.registerRoutes()
-	return s
-}
-
-func (s *Server) Start() error {
-	addr := fmt.Sprintf("%s:%d", s.host, s.port)
-
 	s.server = &http.Server{
-		Addr:         addr,
+		Addr:         fmt.Sprintf("%s:%d", s.host, s.port),
 		Handler:      s.router,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
+	return s
+}
 
+func (s *Server) Start() error {
 	observability.ServerLogger.Info("Starting control plane HTTP server",
 		zap.String("host", s.host),
 		zap.Int("port", s.port),
-		zap.String("addr", addr),
+		zap.String("addr", s.server.Addr),
 		zap.String("base_path", s.basePath),
 		zap.Bool("token_auth", s.bearerToken != ""),
 	)
@@ -71,9 +68,6 @@ func (s *Server) Start() error {
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	if s.server == nil {
-		return nil
-	}
 	observability.ServerLogger.Info("Shutting down control plane HTTP server")
 	return s.server.Shutdown(ctx)
 }
