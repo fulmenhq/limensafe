@@ -1,15 +1,15 @@
 {
   "schema_version": "1.0.0",
-  "commit_sha": "ebc64f4bb804b1a2528e5c7be0b409d82bbc05af",
-  "scan_timestamp": "2026-12-25T19:59:37.933251Z",
+  "commit_sha": "71442788cea338b495c67e6996d4e6a49ac0839e",
+  "scan_timestamp": "2026-12-26T16:54:47.899698Z",
   "tool_version": "0.2.1",
   "catalog_id_hash": "sha256:90c75fc1522fbf43a19a1c8a793d2646a763c11bc67f69bdd8c8fab27ddc38e8",
   "visibility": "public_oss",
   "exit_code": 0,
   "operator": "devlead",
   "scan_metadata": {
-    "files_scanned": 9,
+    "files_scanned": 14,
     "findings_total": 0,
-    "duration_ms": 29
+    "duration_ms": 31
   }
 }
