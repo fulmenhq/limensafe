@@ -1,3 +1,5 @@
+github.com/3leaps/sysprims v0.7.0 h1:va+YZjDKdudmlyawjCCgvNrwz7/O06TNRfDB80NrPJc=
+github.com/3leaps/sysprims v0.7.0/go.mod h1:LJBzCvNtYvFjJBDX263vYYMyp3I4Vt2tZZxdDeOJzdo=
 github.com/bmatcuk/doublestar/v4 v4.10.7 h1:zcFCzVP2tosKRCXLXISX2dQ9YWXAvB3u7bhc1CDLc64=
 github.com/bmatcuk/doublestar/v4 v4.10.7/go.mod h1:xBQ8jztBU6kakFMg+8WGxn0c6z1fTSPVIjEY1Wr7jzc=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
@@ -9,8 +11,8 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/fulmenhq/crucible v0.4.19 h1:l8SZYxMcGvjcQ8ELsHi/YVZEzYaiZpFNZtUVbAMyP1I=
 github.com/fulmenhq/crucible v0.4.19/go.mod h1:DiYbzatW+h/snWWNd7mBWg0mV+tHJHIvzi4oJakv79s=
-github.com/fulmenhq/gofulmen v0.3.7 h1:6+Ryee5V1LiVjt3WavMuvfca1m+RfKRbvGcyTrqIDvA=
-github.com/fulmenhq/gofulmen v0.3.7/go.mod h1:czD3cGLPTvbtHM3aBRCeRkxuar1+hm0FmKhfAZ6fFtQ=
+github.com/fulmenhq/gofulmen v0.4.0 h1:OurSRexUcAAZ32QvF/sgNXuh8uNfpNQqC1+LzOWlFZE=
+github.com/fulmenhq/gofulmen v0.4.0/go.mod h1:1unii5519BJpIRLcsDh7mtYsWJJ/9mRnH9Pvz5S9Bd0=
 github.com/go-chi/chi/v5 v5.5.0 h1:xdKQ1dJmVJsmgahrXSKhUx8NyVPzpwdlyrrQFpMPJgg=
 github.com/go-chi/chi/v5 v5.5.0/go.mod h1:d1IG7GtKPSjPyBP365PH8sAGVHk3qfB/IhjFNRH1wWM=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=

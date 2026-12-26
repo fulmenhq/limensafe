@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/http"
 	"strings"
 	"time"
 
-	"github.com/fulmenhq/gofulmen/signals"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -72,7 +70,8 @@ var serveCmd = &cobra.Command{
 Signal Handling:
   • Ctrl+C (SIGINT) or SIGTERM: Graceful shutdown
   • Ctrl+C twice within 2s: Force quit
-  • SIGHUP: Config reload (placeholder - restart recommended)
+  • SIGHUP (Unix): Validate configuration and continue serving.
+    Restart to apply changes.
 
 The server will cleanly shut down the HTTP server and flush logs on shutdown.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -153,8 +152,24 @@ The server will cleanly shut down the HTTP server and flush logs on shutdown.`,
 			shutdownTimeout = 10 * time.Second
 		}
 
+		life := server.NewLifecycle(func(ctx context.Context) error {
+			observability.ServerLogger.Info("Received SIGHUP: attempting config reload")
+
+			_, err := config.LoadWithOptions(ctx, loadOpts, runtimeOverrides)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				observability.ServerLogger.Error("Config reload failed", zap.Error(err))
+				return errwrap.WrapConfigInvalid(ctx, err, "config reload failed")
+			}
+			observability.ServerLogger.Info("Configuration validated successfully. Restart to apply changes.")
+
+			return nil
+		})
+
 		// Control plane setup
-		var controlSrv *control.Server
+		planes := []server.Plane{srv}
 		if cfg.ControlPlane.Enabled {
 			if err := validateControlPlaneConfig(cfg.Server.Port, cfg.ControlPlane); err != nil {
 				return errwrap.WrapConfigInvalid(cmd.Context(), err, "invalid control plane configuration")
@@ -169,115 +184,15 @@ The server will cleanly shut down the HTTP server and flush logs on shutdown.`,
 			}
 			cfg.ControlPlane.BasePath = basePath
 
-			// Use gofulmen signals handler for dispatch and rate limiting.
-			// Auth is enforced by control plane middleware.
-			signalHandler := signals.NewHTTPHandler(signals.HTTPConfig{
-				RateLimit:              10,
-				RateBurst:              5,
-				AllowedSignals:         []string{"SIGHUP", "SIGTERM"},
-				AllowClientGracePeriod: false,
-			})
-			controlSrv = control.New(cfg.ControlPlane, signalHandler)
+			signalHandler := control.NewSignalHandler(life.Reload, life.RequestShutdown)
+			planes = append(planes, control.New(cfg.ControlPlane, signalHandler))
 		}
-
-		// Register graceful shutdown handlers (LIFO order - last registered, first executed)
-		// Handler 1: Flush logger (executed last)
-		signals.OnShutdown(func(ctx context.Context) error {
-			observability.ServerLogger.Info("Flushing logger...")
+		defer func() {
 			if err := observability.ServerLogger.Sync(); err != nil {
-				// Sync errors are often benign (stdout/stderr already closed)
-				observability.ServerLogger.Warn("Logger sync returned error (may be benign)",
-					zap.Error(err))
+				observability.ServerLogger.Warn("Logger sync returned error (may be benign)", zap.Error(err))
 			}
-			return nil
-		})
-
-		// Handler 2: Shutdown data plane HTTP server
-		signals.OnShutdown(func(ctx context.Context) error {
-			observability.ServerLogger.Info("Shutting down HTTP server...")
-			shutdownCtx, cancel := context.WithTimeout(ctx, shutdownTimeout)
-			defer cancel()
-
-			if err := srv.Shutdown(shutdownCtx); err != nil {
-				return errwrap.WrapInternal(ctx, err, "server shutdown failed")
-			}
-
-			observability.ServerLogger.Info("HTTP server stopped gracefully")
-			return nil
-		})
-
-		// Handler 3: Shutdown control plane HTTP server
-		if controlSrv != nil {
-			signals.OnShutdown(func(ctx context.Context) error {
-				observability.ServerLogger.Info("Shutting down control plane HTTP server...")
-				shutdownCtx, cancel := context.WithTimeout(ctx, shutdownTimeout)
-				defer cancel()
-				if err := controlSrv.Shutdown(shutdownCtx); err != nil {
-					return errwrap.WrapInternal(ctx, err, "control plane shutdown failed")
-				}
-				return nil
-			})
-		}
-
-		// Register config reload handler (SIGHUP)
-		signals.OnReload(func(ctx context.Context) error {
-			observability.ServerLogger.Info("Received SIGHUP: attempting config reload")
-
-			if _, err := config.LoadWithOptions(ctx, loadOpts, runtimeOverrides); err != nil {
-				observability.ServerLogger.Error("Config reload failed", zap.Error(err))
-				return errwrap.WrapConfigInvalid(ctx, err, "config reload failed")
-			}
-			observability.ServerLogger.Info("Configuration reloaded successfully")
-
-			// TODO: Add hooks for components that need to react to config changes
-			// - Update log levels if changed
-			// - Update metrics configuration if changed
-			// - Notify other components of config changes
-
-			return nil
-		})
-
-		// Enable double-tap force quit (Ctrl+C within 2 seconds)
-		if err := signals.EnableDoubleTap(signals.DoubleTapConfig{
-			Window:  2 * time.Second,
-			Message: "Press Ctrl+C again within 2 seconds to force quit",
-		}); err != nil {
-			observability.ServerLogger.Warn("Failed to enable double-tap force quit",
-				zap.Error(err))
-		}
-
-		// Start servers and signal listener in background
-		errChan := make(chan error, 3)
-		go func() {
-			observability.ServerLogger.Info("Starting HTTP server...",
-				zap.String("host", cfg.Server.Host),
-				zap.Int("port", cfg.Server.Port))
-			err := srv.Start()
-			if err == http.ErrServerClosed {
-				err = nil
-			}
-			errChan <- err
 		}()
-
-		if controlSrv != nil {
-			go func() {
-				err := controlSrv.Start()
-				if err == http.ErrServerClosed {
-					err = nil
-				}
-				errChan <- err
-			}()
-		}
-
-		// Start signal listener in background
-		go func() {
-			err := signals.Listen(cmd.Context())
-			// Always forward result so serve can exit cleanly on shutdown.
-			errChan <- err
-		}()
-
-		// Wait for first completion/error.
-		if err := <-errChan; err != nil {
+		if err := life.Run(cmd.Context(), shutdownTimeout, planes...); err != nil {
 			return errwrap.WrapInternal(cmd.Context(), err, "server error")
 		}
 		return nil

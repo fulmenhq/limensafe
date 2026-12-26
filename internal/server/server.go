@@ -104,26 +104,23 @@ func New(host string, port int, opts ...Option) *Server {
 
 	// Register routes
 	s.registerRoutes()
-
-	return s
-}
-
-// Start starts the HTTP server
-func (s *Server) Start() error {
-	addr := fmt.Sprintf("%s:%d", s.host, s.port)
-
 	s.server = &http.Server{
-		Addr:         addr,
+		Addr:         fmt.Sprintf("%s:%d", s.host, s.port),
 		Handler:      s.router,
 		ReadTimeout:  s.readTimeout,
 		WriteTimeout: s.writeTimeout,
 		IdleTimeout:  s.idleTimeout,
 	}
 
+	return s
+}
+
+// Start starts the HTTP server
+func (s *Server) Start() error {
 	observability.ServerLogger.Info("Starting HTTP server",
 		zap.String("host", s.host),
 		zap.Int("port", s.port),
-		zap.String("addr", addr))
+		zap.String("addr", s.server.Addr))
 
 	return s.server.ListenAndServe()
 }

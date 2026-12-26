@@ -28,10 +28,12 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
   Configuration errors remain **2**; fatal runtime/I/O errors retain
   **3** precedence. Normal stdout JSON/stderr diagnostics separation
   is unchanged.
-- Updated gofulmen to v0.3.6 and chi to v5.3.2. Removed unconditional
+- Updated gofulmen to v0.4.0 and chi to v5.5.0. Removed unconditional
   forwarded-client-IP rewriting from the HTTP middleware stack.
-- Go 1.25 remains the build line; release validation uses patched Go
-  1.25.13 or newer. Native Linux smoke retains the musl runner v0.5.7.
+- Builds use Go 1.26.12. Native Linux smoke uses the musl runner v0.5.20.
+- `serve` uses the sysprims-backed signal manager. Unix SIGHUP validates
+  configuration and leaves the server running. Control signal requests
+  reject trailing JSON and bodies over 8 KiB.
 
 ### Fixed
 
