@@ -13,7 +13,7 @@ Use this table to jump to the right section.
 | About to commit; want a fast safety check | "Will _this commit_ leak something?"              | [Pre-commit gate](#pre-commit-gate-staged-index)                            |
 | Reviewing a branch / PR before merge      | "Did _this change_ introduce a leak?"             | [Per-change gate](#per-change-gate-the-diff-question)                       |
 | Want to check the repo as it stands today | "Is anything currently in the tracked tree?"      | [Tracked-tree scan](#tracked-tree-scan-everything-published-at-head)        |
-| Checking a specific file or directory     | "Is this path clean?"                             | [Path scan](#path-scan-a-file-or-directory)                                 |
+| Checking a directory                      | "Is this path clean?"                             | [Path scan](#path-scan)                                                     |
 | Writing a commit message or branch name   | "Does this Git metadata leak?"                    | [Git-metadata surfaces](#git-metadata-surfaces-commit-message--branch-name) |
 | Auditing before a history rewrite         | "Was anything _ever_ committed, even if deleted?" | [Full-history audit](#full-history-audit)                                   |
 | Deciding what to wire into CI             | "Where do I put the blocking check vs the audit?" | [Gate vs sweep](#gate-vs-sweep-the-recommended-setup)                       |
@@ -69,10 +69,14 @@ baseline, not each ref. Missing local objects and an unscanned primary baseline
 are non-budgetable gaps; fetch the objects. Release plus `--names-only` exits 2.
 Non-release names-only reports omitted content without changing its exit policy.
 
-`complete` describes selected scope after intentional exclusions, not every
-repository byte, every historical surface, or decoded container values. Reading
-compressed/typed container bytes does not prove value-level inspection.
-`acknowledged` explicitly accepts uninspected content; it is not full coverage.
+`complete` applies to the selected scope after intentional exclusions.
+Text scans match stored bytes. They do not decode JSON or YAML escapes or
+XML character references. For example, a literal rule for `Acme` can miss
+`"A\u0063me"` in JSON or double-quoted YAML and `A&#99;me` in XML. If a
+consumer decodes these values, review the decoded content separately.
+Reading a compressed file also gives no assurance about its contents.
+
+`acknowledged` means the operator explicitly accepted uninspected content.
 Legacy skip counters remain beside the new view, so a symlink can still appear
 under legacy `ignored` while coverage reports `unfollowed_symlink` once.
 
@@ -180,21 +184,19 @@ don't block on it.
 
 ---
 
-## Path scan (a file or directory)
+## Path scan
 
-**Question:** "Is this specific file or directory clean?"
+**Question:** "Is this directory clean?"
 
 ```bash
 limensafe scan path/to/dir \
   --catalog "$YOUR_CATALOG" --visibility public_oss
-
-limensafe scan path/to/one-file.md \
-  --catalog "$YOUR_CATALOG" --visibility public_oss
 ```
 
-The positional path may be a file or a directory (directories scan
-recursively). Useful for spot checks and for scanning generated output
-before you publish it.
+The positional path must be a directory. The scanner walks it recursively.
+For a single generated file, scan its containing directory and check the
+reported scope and skips. Passing a regular file as the root fails before
+scanning.
 
 ---
 

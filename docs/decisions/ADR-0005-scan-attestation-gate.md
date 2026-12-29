@@ -70,10 +70,13 @@ That is deliberate: it avoids the impossible exact self-reference while
 preserving a strict proof that no non-attestation files changed after the
 scan.
 
-Catalog-hash support is conservative in this slice. Direct catalog paths
-work now; config-file driven private catalog hashing waits for profile or
-resolver support that can hash loaded catalog source content without
-emitting private source details.
+**Do not publish attestations made with private catalogs.** The
+`catalog_id_hash` is plain, unkeyed SHA-256. The implementation sorts the
+supplied paths and hashes each file’s base name, a NUL byte, its exact
+contents and another NUL byte, in that order. Someone who can guess a
+small catalog and its file name can confirm the guess against a published
+digest. Use a public catalog for public evidence. Keep private-catalog
+attestations outside the repository.
 
 ## Alternatives Considered
 
