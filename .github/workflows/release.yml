@@ -1,157 +1,217 @@
-# yamllint disable rule:document-start
-# yamllint disable rule:truthy
-#
-# Release pipeline for limensafe.
-#
-# Tag-triggered (v*). Single-job cross-compile that produces a 6-platform
-# release build (linux amd64/arm64, darwin amd64/arm64, windows amd64/arm64)
-# inside goneat-tools-runner, generates checksum manifests, and publishes
-# a DRAFT GitHub Release. Not a GitHub matrix strategy — `make release-build`
-# cross-compiles all platforms in one container.
-#
-# Signing is performed MANUALLY post-build per fulmenhq convention.
-# Signing keys are provisioned at the fulmenhq-org level (`fulmenhq-release-*`)
-# and shared across fulmenhq workhorses (goneat, a sibling repo, limensafe, …) —
-# blast radius limited to one org. The manual signing flow is documented in
-# this repository's RELEASE_CHECKLIST.md.
-#
-# Flow for v0.0.3 and beyond (until/unless CI signing is wired):
-#
-#   make release-download LIMENSAFE_RELEASE_TAG=v<version>  (or skip if locally built)
-#   make release-checksums                       (re-generate manifests)
-#   make release-verify-checksums
-#   make release-sign LIMENSAFE_RELEASE_TAG=v<version>     (minisign only)
-#   make release-export-keys
-#   make release-sign-pgp                       (optional; separate authorization)
-#   make release-verify-keys
-#   make release-verify-signatures
-#   make release-notes LIMENSAFE_RELEASE_TAG=v<version>
-#   make release-verify-inventory
-#   make release-upload LIMENSAFE_RELEASE_TAG=v<version>
-#
-# After signing + upload of provenance assets, manually flip the draft to
-# published in the GitHub UI after separate authorization. See this repo's
-# RELEASE_CHECKLIST.md for defined environment variables, committed pin
-# references and verification commands. Key provisioning stays out of tree.
-#
-# Future CI-signing enhancement (not blocked — optional automation):
-# If CI-side signing is desired, provision the minisign secret-key contents
-# (and optionally the PGP private-key ASCII-armored blob for keyring import)
-# as GitHub Actions secrets at the org/repo level, then insert the
-# `make release-sign release-export-keys release-verify-keys
-# release-verify-signatures` chain between the build and upload steps below.
-# A GPG_HOMEDIR secret path alone is insufficient — the keyring must be
-# imported into a fresh homedir on the runner during the job.
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from 3leaps/gonimbus .github/workflows/release.yml at d883b89.
+# Read-only release artifact build. The maintainer verifies the signed tag,
+# stages the resulting workflow artifact, signs its manifests, and creates the
+# draft release locally. This workflow never publishes, signs, or uploads to a
+# GitHub release.
 name: Release
 on:
   push:
     tags:
       - "v*"
+defaults:
+  run:
+    shell: bash
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify-signature:
+    name: Verify pinned tag and release anchors
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+      tag_object: ${{ steps.verify.outputs.tag_object }}
     steps:
-      - name: Checkout tagged commit
-        uses: actions/checkout@v4
+      - name: Checkout the annotated tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          persist-credentials: false
           fetch-depth: 0
-      - name: Verify tagged-commit public pin and authorized signer
-        env:
-          LIMENSAFE_RELEASE_TAG: ${{ github.ref_name }}
-        run: python3 scripts/release-pin.py verify
-      - name: Require additional GitHub signature verification
+          persist-credentials: false
+      - name: Install checksum-pinned Decernor
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d "$RUNNER_TEMP/decernor.XXXXXX")"
+          decernor="$(./scripts/ci-install-decernor.sh "$tool_dir")"
+          test -x "$decernor"
+          printf 'LIMENSAFE_DECERNOR_BIN=%s\n' "$decernor" >> "$GITHUB_ENV"
+      - name: Verify signed tag and committed anchors
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
+          LIMENSAFE_RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          object=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq '.verification.verified')" = true
-  release:
-    needs: verify-signature
+          test -x "${LIMENSAFE_DECERNOR_BIN:?LIMENSAFE_DECERNOR_BIN required}"
+          ./scripts/release-restore-tag-ref.sh
+          LIMENSAFE_REQUIRE_TAG=1 ./scripts/release-guard-tag-version.sh
+          python3 -I -B scripts/release-workflow-pin.py verify-commit "$(git rev-parse HEAD)"
+          ./scripts/verify-pinned-tag.sh
+          ./scripts/release-verify-committed-anchors.sh
+          tag_object="$(git rev-parse "refs/tags/$LIMENSAFE_RELEASE_TAG")"
+          tag_json="$(gh api "repos/fulmenhq/limensafe/git/tags/$tag_object")"
+          jq -e --arg tag "$LIMENSAFE_RELEASE_TAG" --arg commit "$(git rev-parse HEAD)" \
+            '.tag == $tag and .object.type == "commit" and .object.sha == $commit and
+             .verification.verified == true and .verification.reason == "valid"' \
+            <<< "$tag_json" >/dev/null
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'tag_object=%s\n' "$tag_object" >> "$GITHUB_OUTPUT"
+  build-native:
+    name: Build native binary (${{ matrix.asset }})
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/fulmenhq/goneat-tools-runner:v0.5.20
-      options: --user 1001
+    needs: verify-signature
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
     env:
-      FULMEN_WORKSPACE_ROOT: ${{ github.workspace }}
       CGO_ENABLED: "0"
-      GOPATH: ${{ github.workspace }}/../_go
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            asset: limensafe-linux-amd64
+          - runner: ubuntu-latest-arm64-s
+            goos: linux
+            goarch: arm64
+            asset: limensafe-linux-arm64
+          - runner: macos-15
+            goos: darwin
+            goarch: arm64
+            asset: limensafe-darwin-arm64
+          - runner: windows-latest
+            goos: windows
+            goarch: amd64
+            asset: limensafe-windows-amd64.exe
+          - runner: windows-latest-arm64-s
+            goos: windows
+            goarch: arm64
+            asset: limensafe-windows-arm64.exe
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          persist-credentials: false
           fetch-depth: 0
-      - name: Prepare Go directories
-        run: mkdir -p "$GOPATH/bin" "$GOPATH/pkg"
+          persist-credentials: false
+          ref: ${{ needs.verify-signature.outputs.commit }}
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
         with:
           go-version: "1.26.12"
-      - name: Validate VERSION matches tag
-        shell: bash
+          cache: false
+      - name: Confirm the verified tag object and native host
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify-signature.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          LIMENSAFE_EXPECTED_TAG_OBJECT: ${{ needs.verify-signature.outputs.tag_object }}
+          LIMENSAFE_RELEASE_TAG: ${{ github.ref_name }}
+          EXPECTED_GOOS: ${{ matrix.goos }}
+          EXPECTED_GOARCH: ${{ matrix.goarch }}
         run: |
           set -euo pipefail
-          FILE_VERSION=$(cat VERSION)
-          TAG_VERSION=${GITHUB_REF_NAME#v}
-          echo "VERSION file: $FILE_VERSION"
-          echo "Git tag: $TAG_VERSION"
-          if [ "$FILE_VERSION" != "$TAG_VERSION" ]; then
-            MSG="VERSION ($FILE_VERSION) != tag ($TAG_VERSION)"
-            echo "::error::$MSG"
-            exit 1
-          fi
-      - name: Verify version alignment (VERSION ↔ .fulmen/app.yaml ↔ embedded)
-        shell: bash
+          ./scripts/release-restore-tag-ref.sh
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          ./scripts/release-guard-tag-version.sh
+          test "$(go env GOOS)" = "$EXPECTED_GOOS"
+          test "$(go env GOARCH)" = "$EXPECTED_GOARCH"
+          test "$(go env GOHOSTOS)" = "$EXPECTED_GOOS"
+          test "$(go env GOHOSTARCH)" = "$EXPECTED_GOARCH"
+          test "$(go env GOVERSION)" = go1.26.12
+      - name: Test and build the native binary
+        env:
+          RELEASE_ASSET: ${{ matrix.asset }}
         run: |
           set -euo pipefail
-          make verify-version-alignment
-      - name: Verify toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          goneat --version
-          sfetch --version
-          go version
-          go mod download
-      - name: Lint
-        shell: bash
-        run: |
-          set -euo pipefail
-          make lint
-      - name: Test
-        shell: bash
-        run: |
-          set -euo pipefail
-          make test
-      - name: Bootstrap smoke (end-to-end CLI proof before release-build)
-        shell: bash
-        run: |
-          set -euo pipefail
-          make bootstrap-smoke
-      - name: Build release artifacts (6 platforms)
-        shell: bash
-        run: |
-          set -euo pipefail
-          make release-build
-      - name: Verify checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          make release-verify-checksums
-          make release-verify-build-inventory
-      - name: Publish GitHub Release (draft — signing happens locally before flip)
-        uses: softprops/action-gh-release@v2
+          bash scripts/verify-version-alignment.sh
+          bash scripts/verify-embedded-identity.sh
+          go test ./internal/server/...
+          go build -trimpath -ldflags "-X main.version=$(cat VERSION) -X main.commit=$(git rev-parse --short HEAD) -X main.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -o "bin/$RELEASE_ASSET" ./cmd/limensafe
+          test -s "bin/$RELEASE_ASSET"
+          "./bin/$RELEASE_ASSET" version
+      - name: Upload native binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          draft: true
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            dist/release/*
+          name: release-binary-${{ matrix.asset }}
+          path: bin/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 30
+  assemble-artifacts:
+    name: Assemble verified release artifacts
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-signature, build-native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.verify-signature.outputs.commit }}
+      - name: Confirm verified tag object
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify-signature.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          LIMENSAFE_EXPECTED_TAG_OBJECT: ${{ needs.verify-signature.outputs.tag_object }}
+          LIMENSAFE_RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ./scripts/release-restore-tag-ref.sh
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          ./scripts/release-guard-tag-version.sh
+      - name: Download the five native binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: release-binary-*
+          merge-multiple: false
+          path: ${{ runner.temp }}/release-downloads
+      - name: Verify the declared package set and generate manifests
+        env:
+          VERIFIED_TAG_OBJECT: ${{ needs.verify-signature.outputs.tag_object }}
+          VERIFIED_COMMIT: ${{ needs.verify-signature.outputs.commit }}
+          LIMENSAFE_RELEASE_TAG: ${{ github.ref_name }}
+          DOWNLOAD_DIRECTORY: ${{ runner.temp }}/release-downloads
+          RELEASE_DIRECTORY: ${{ runner.temp }}/release-assets
+        run: |
+          set -euo pipefail
+          shopt -s dotglob nullglob
+          mkdir "$RELEASE_DIRECTORY"
+          package_list="$(python3 -I -B scripts/release-assets.py list \
+            --commit "$VERIFIED_COMMIT" --tag "$LIMENSAFE_RELEASE_TAG" --group packages)"
+          mapfile -t packages <<< "$package_list"
+          test "${#packages[@]}" = 5
+          downloaded=("$DOWNLOAD_DIRECTORY"/*)
+          test "${#downloaded[@]}" = "${#packages[@]}"
+          for package in "${packages[@]}"; do
+            artifact_directory="$DOWNLOAD_DIRECTORY/release-binary-$package"
+            test -d "$artifact_directory"
+            test ! -L "$artifact_directory"
+            files=("$artifact_directory"/*)
+            test "${#files[@]}" = 1
+            test "${files[0]}" = "$artifact_directory/$package"
+            test -f "${files[0]}"
+            test ! -L "${files[0]}"
+            install -m 0755 "${files[0]}" "$RELEASE_DIRECTORY/$package"
+          done
+          python3 -I -B scripts/release-assets.py verify-build \
+            --packages-only --commit "$VERIFIED_COMMIT" --tag "$LIMENSAFE_RELEASE_TAG" --directory "$RELEASE_DIRECTORY"
+          bash scripts/generate-checksums.sh "$RELEASE_DIRECTORY" limensafe
+          python3 -I -B scripts/release-assets.py verify-build \
+            --commit "$VERIFIED_COMMIT" --tag "$LIMENSAFE_RELEASE_TAG" --directory "$RELEASE_DIRECTORY"
+          # CI-only evidence. The staging command checks and removes it.
+          printf 'object=%s\ncommit=%s\nrun=%s\nattempt=%s\n' \
+            "$VERIFIED_TAG_OBJECT" "$VERIFIED_COMMIT" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            > "$RELEASE_DIRECTORY/ci-provenance.txt"
+      - name: Upload the complete unsigned release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-artifacts-${{ github.ref_name }}
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+          retention-days: 30

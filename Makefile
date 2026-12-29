@@ -1,8 +1,7 @@
 .PHONY: all help bootstrap bootstrap-force hooks-ensure tools sync dependencies verify-dependencies version-bump lint test build build-all clean fmt format-check format-diff-check version check-all precommit prepush pr-final run install test-cov perf-smoke
 .PHONY: limensafe-attest limensafe-verify limensafe-verify-tag
 .PHONY: sync-embedded-identity verify-embedded-identity sync-embedded-schemas verify-embedded-schemas test-standalone-binary bootstrap-smoke
-.PHONY: release-clean release-download release-sign release-export-keys release-verify-keys release-verify-signatures release-checksums release-verify-checksums release-notes release-upload release-upload-provenance release-upload-all
-.PHONY: version-set version-bump-major version-bump-minor version-bump-patch release-check release-prepare release-build release-tag
+.PHONY: version-set version-bump-major version-bump-minor version-bump-patch release-check release-prepare release-tag
 .PHONY: license-inventory license-save license-audit update-licenses
 .PHONY: install-deps uninstall version-propagate verify-version-alignment
 .PHONY: meta-validate-schemas test-format-check
@@ -90,7 +89,7 @@ GONEAT_RESOLVE = \
 all: fmt test
 
 help:  ## Show this help message
-	@printf '%s\n' '$(BINARY_NAME) - Available Make Targets' '' 'Required targets (Makefile Standard):' '  help            - Show this help message' '  bootstrap       - Install external tools (sfetch, goneat) and dependencies' '  bootstrap-force - Force reinstall external tools' '  tools           - Verify external tools are available' '  dependencies    - Generate SBOM for supply-chain security' '  lint            - Run lint/format/style checks' '  test            - Run all tests' '  build           - Build distributable artifacts' '  build-all       - Build multi-platform binaries' '  clean           - Remove build artifacts and caches' '  fmt             - Format code (mutates files)' '  format-check    - Verify formatting without mutation (matches CI)' '  version         - Print current version' '  version-set     - Set version to specific value' '  version-bump-major - Bump major version' '  version-bump-minor - Bump minor version' '  version-bump-patch - Bump patch version' '  release-check   - Run release checklist validation' '  release-prepare - Prepare for release' '  release-build   - Build release artifacts' '  check-all       - Run quality checks (format-check, verify, lint, test)' '  precommit       - Run pre-commit checks' '  prepush         - Run pre-push checks matching CI gates' '  pr-final        - Run final PR validation' '' 'License compliance:' '  license-audit   - Audit for forbidden licenses (GPL, LGPL, etc.)' '  license-inventory - Generate CSV inventory of dependency licenses' '  license-save    - Save third-party license texts' '  update-licenses - Update license inventory and texts' '' 'Additional targets:' '  run             - Run server in development mode' '  perf-smoke      - Scan a large local repo and print timing metadata' '  test-cov        - Run tests with coverage report' '  test-standalone-binary - Verify binary runs outside repo' '  test-format-check - Verify format-check detects and fmt fixes drift' ''
+	@printf '%s\n' '$(BINARY_NAME) - Available Make Targets' '' 'Required targets (Makefile Standard):' '  help            - Show this help message' '  bootstrap       - Install external tools (sfetch, goneat) and dependencies' '  bootstrap-force - Force reinstall external tools' '  tools           - Verify external tools are available' '  dependencies    - Generate SBOM for supply-chain security' '  lint            - Run lint/format/style checks' '  test            - Run all tests' '  build           - Build distributable artifacts' '  build-all       - Build multi-platform binaries' '  clean           - Remove build artifacts and caches' '  fmt             - Format code (mutates files)' '  format-check    - Verify formatting without mutation (matches CI)' '  version         - Print current version' '  version-set     - Set version to specific value' '  version-bump-major - Bump major version' '  version-bump-minor - Bump minor version' '  version-bump-patch - Bump patch version' '  release-check   - Run release checklist validation' '  release-prepare - Prepare for release' '  release-preflight - Verify release prerequisites' '  check-all       - Run quality checks (format-check, verify, lint, test)' '  precommit       - Run pre-commit checks' '  prepush         - Run pre-push checks matching CI gates' '  pr-final        - Run final PR validation' '' 'License compliance:' '  license-audit   - Audit for forbidden licenses (GPL, LGPL, etc.)' '  license-inventory - Generate CSV inventory of dependency licenses' '  license-save    - Save third-party license texts' '  update-licenses - Update license inventory and texts' '' 'Additional targets:' '  run             - Run server in development mode' '  perf-smoke      - Scan a large local repo and print timing metadata' '  test-cov        - Run tests with coverage report' '  test-standalone-binary - Verify binary runs outside repo' '  test-format-check - Verify format-check detects and fmt fixes drift' ''
 
 bootstrap:  ## Install external tools (sfetch, goneat) and dependencies
 	@echo "Installing external tools..."
@@ -200,57 +199,49 @@ release-prepare: limensafe-verify-tag  ## Prepare for release (tests, version bu
 	@$(MAKE) check-all
 	@echo "✅ Release preparation complete"
 
-# Signing, inspection and publication are distinct maintainer-authorized steps.
-# Identity comes only from LIMENSAFE_TAGGER_* / PGP_KEY_ID / GPG_HOMEDIR.
-.PHONY: release-tag-verify release-tag-push test-release-tag
-release-tag: verify-version-alignment limensafe-verify-tag ## Create and verify signed local tag; never push
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" bash ./scripts/release-tag.sh create
+.PHONY: test-release-tag test-release-tooling release-guard-tag-name release-guard-tag-version
+.PHONY: release-github-preflight release-workflow-check release-assets-check release-preflight release-verify-published-tag
+.PHONY: release-clean release-verify-checksums release-find-run release-download release-create-draft release-sign release-export-keys
+.PHONY: release-verify-keys release-verify-signatures release-notes release-upload-provenance release-publish
+.PHONY: release-post-tag-selector release-record-anchor release-stage-published release-verify-registries
 
-release-tag-verify: verify-version-alignment limensafe-verify-tag ## Reverify signed local tag and scan gate
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" bash ./scripts/release-tag.sh verify
+ifneq ($(origin RELEASE_TAG),undefined)
+ifneq ($(filter release-%,$(MAKECMDGOALS)),)
+$(error RELEASE_TAG is forbidden (origin: $(origin RELEASE_TAG)); unset it and set LIMENSAFE_RELEASE_TAG=vX.Y.Z)
+endif
+endif
 
-release-tag-push: verify-version-alignment limensafe-verify-tag ## Reverify and push only the inspected release tag
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" bash ./scripts/release-tag.sh push
+.PHONY: release-prepare-tag-message release-tag release-push-tag release-verify-tag \
+	release-verify-remote-tag release-export-pin release-validate-pin \
+	release-insert-anchors release-anchors-check release-tag-tests
 
-test-release-tag: ## Exercise signed-tag guards with disposable repositories and throwaway keys
-	@go test -tags releasecrypto ./scripts -run TestReleaseTag -count=1
+release-prepare-tag-message: release-guard-tag-version
+	@./scripts/release-tag-operator.sh prepare-message
 
-.PHONY: release-export-pin release-validate-pin release-insert-anchors release-verify-tag release-verify-remote-tag release-verify-minisign-pin
-release-export-pin: ## Export and validate approved whole public key; maintainer-only
-	@python3 scripts/release-pin.py export
+release-tag: release-guard-tag-version limensafe-verify-tag
+	@./scripts/release-tag-operator.sh local-tag
 
-release-validate-pin: ## Validate public export and approved minisign public blob
-	@python3 scripts/release-pin.py validate
+release-push-tag: release-guard-tag-version limensafe-verify-tag
+	@./scripts/release-tag-operator.sh remote-push
 
-release-insert-anchors: ## Derive public anchors and authorized signer; never overwrite
-	@python3 scripts/release-pin.py insert
+release-verify-tag: release-guard-tag-version
+	@./scripts/release-verify-tag.sh
 
-release-verify-tag: ## Verify signed tag using only its committed pin in an isolated keyring
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" python3 scripts/release-pin.py verify
+release-verify-remote-tag: release-guard-tag-version
+	@./scripts/release-verify-remote-tag.sh
 
-release-verify-remote-tag: release-verify-tag ## Compare exact remote tag object and target
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" python3 scripts/release-pin.py verify-remote
+release-export-pin:
+	@./scripts/release-export-pin.sh
 
-release-verify-minisign-pin: ## Compare manifest-verification public key to committed blob anchor
-	@python3 scripts/release-pin.py verify-minisign
+release-validate-pin:
+	@./scripts/release-validate-pin.sh
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Manual signing workflow helpers (minisign primary + optional PGP)
-# - Stages artifacts in dist/release to avoid bin/ footguns
-# - Generates SHA256SUMS and SHA512SUMS manifests
-# - Signs manifests only (do not sign each artifact)
-# - Supports env vars in two forms:
-#     MINISIGN_KEY / PGP_KEY_ID / GPG_HOMEDIR (generic)
-#     <APP>_MINISIGN_KEY / <APP>_PGP_KEY_ID / <APP>_GPG_HOMEDIR (preferred)
-#   where <APP> defaults to $(SIGNING_ENV_PREFIX)
-# ─────────────────────────────────────────────────────────────────────────────
+release-insert-anchors: release-validate-pin
+	@./scripts/release-insert-anchors.sh
 
-# Release tag is app-namespaced so the release targets never pick up an
-# ambient/external RELEASE_TAG from the shell or another tool's CI. Override
-# only via LIMENSAFE_RELEASE_TAG; defaults to the committed VERSION.
-LIMENSAFE_RELEASE_TAG ?= v$(shell cat VERSION 2>/dev/null || echo "0.0.0")
-DIST_RELEASE ?= dist/release
-SIGNING_ENV_PREFIX ?= $(shell echo "$(BINARY_NAME)" | tr '[:lower:]-' '[:upper:]_')
+release-anchors-check:
+	@./scripts/release-verify-committed-anchors.sh --commit HEAD
+	@./scripts/validate-release-anchors.sh
 
 sync-embedded-identity: ## Sync embedded identity mirror from .fulmen/app.yaml
 	@./scripts/sync-embedded-identity.sh
@@ -264,84 +255,116 @@ sync-embedded-schemas: ## Sync embedded JSON Schema mirrors from canonical schem
 verify-embedded-schemas: ## Verify embedded JSON Schema mirrors are in sync
 	@./scripts/verify-embedded-schemas.sh
 
-release-clean: ## Clean dist/release staging
-	@echo "🧹 Cleaning $(DIST_RELEASE)..."; rm -rf "$(DIST_RELEASE)"; mkdir -p "$(DIST_RELEASE)"; echo "✅ Cleaned"
+DIST_RELEASE := dist/release
+DIST_PUBLISHED := dist/published
 
-release-build: sync-embedded-identity release-clean ## Build release artifacts into dist/release
-	@echo "→ Building release artifacts for $(BINARY_NAME) v$(VERSION)..."
-	@mkdir -p "$(DIST_RELEASE)"
-	@GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-linux-amd64" ./cmd/$(BINARY_NAME)
-	@GOOS=linux GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-linux-arm64" ./cmd/$(BINARY_NAME)
-	@GOOS=darwin GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-darwin-amd64" ./cmd/$(BINARY_NAME)
-	@GOOS=darwin GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-darwin-arm64" ./cmd/$(BINARY_NAME)
-	@GOOS=windows GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-windows-amd64.exe" ./cmd/$(BINARY_NAME)
-	@GOOS=windows GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o "$(DIST_RELEASE)/$(BINARY_NAME)-windows-arm64.exe" ./cmd/$(BINARY_NAME)
-	@$(MAKE) release-checksums
-	@echo "✅ Release build complete"
+test-release-tag release-tag-tests: test-release-tooling
+	@go test -tags releasecrypto ./scripts -run TestReleaseTag -count=1
 
-# release-checksums generates checksum manifests inside dist/release.
-release-checksums: ## Generate SHA256SUMS and SHA512SUMS in dist/release
-	@echo "→ Generating checksum manifests in $(DIST_RELEASE)..."
-	@./scripts/generate-checksums.sh "$(DIST_RELEASE)" "$(BINARY_NAME)"
+test-release-tooling:
+	@printf '%s\n' scripts/*.test.sh | sed 's|^scripts/||;s|\.test\.sh$$||' | LC_ALL=C sort | diff -u config/release/tooling-suites.txt -
+	@set -eu; while IFS= read -r suite; do \
+		echo "Running $$suite"; bash "scripts/$$suite.test.sh"; \
+	done < config/release/tooling-suites.txt
 
-# Deprecated alias (kept for one cycle).
-checksums: release-checksums ## Deprecated: use release-checksums
-	@:
+.PHONY: release-explicit-tag
+release-explicit-tag:
+	@case "$(origin LIMENSAFE_RELEASE_TAG)" in environment|"environment override"|"command line") ;; *) echo 'Set LIMENSAFE_RELEASE_TAG explicitly in the environment or command line' >&2; exit 1 ;; esac
 
-release-download: ## Download GitHub release assets (LIMENSAFE_RELEASE_TAG=vX.Y.Z)
-	@./scripts/release-download.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+release-guard-tag-name: release-explicit-tag
+	@bash -c '[[ "$$LIMENSAFE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$ ]]' || { echo 'Canonical LIMENSAFE_RELEASE_TAG required' >&2; exit 1; }
 
-release-sign: ## Sign both checksum manifests with minisign; never selects optional PGP
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" SIGNING_APP_NAME="$(BINARY_NAME)" ./scripts/sign-release-manifests.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+release-guard-tag-version: release-explicit-tag verify-version-alignment
+	@./scripts/release-guard-tag-version.sh
 
-.PHONY: release-sign-pgp
-release-sign-pgp: ## Explicit optional PGP ceremony: both manifest signatures and whole public export
-	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" python3 scripts/release-pin.py sign-manifests "$(DIST_RELEASE)"
+release-github-preflight:
+	@./scripts/release-github-preflight.sh
 
-release-export-keys: ## Export minisign public material; optional PGP belongs to release-sign-pgp
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" SIGNING_APP_NAME="$(BINARY_NAME)" ./scripts/export-release-keys.sh "$(DIST_RELEASE)"
+release-workflow-check:
+	@python3 -I -B scripts/release-workflow-pin.py check
+	@python3 -I -B scripts/release-workflow-permissions.py check
 
-release-verify-keys: ## Verify exported public keys are public-only
-	@if [ -f "$(DIST_RELEASE)/$(BINARY_NAME)-minisign.pub" ]; then ./scripts/verify-minisign-public-key.sh "$(DIST_RELEASE)/$(BINARY_NAME)-minisign.pub"; else echo "ℹ️  No minisign public key found (skipping)"; fi
-	@if [ -f "$(DIST_RELEASE)/fulmenhq-release-signing-key.asc" ]; then python3 scripts/release-pin.py verify-export "$(DIST_RELEASE)/fulmenhq-release-signing-key.asc" && ./scripts/verify-public-key.sh "$(DIST_RELEASE)/fulmenhq-release-signing-key.asc"; else echo "ℹ️  No PGP public key found (skipping)"; fi
+release-assets-check:
+	@python3 -I -B scripts/release-assets.py validate
 
-release-verify-signatures: ## Verify minisign and PGP signatures on checksum manifests
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" SIGNING_APP_NAME="$(BINARY_NAME)" ./scripts/verify-signatures.sh "$(DIST_RELEASE)"
+release-preflight: release-guard-tag-version release-anchors-check release-assets-check release-workflow-check release-github-preflight limensafe-verify-tag
+	@test -s "docs/releases/$$LIMENSAFE_RELEASE_TAG.md"
+	@test -z "$$(git status --porcelain)"
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse refs/remotes/origin/main)"
 
-# Deprecated alias (kept for one cycle).
-verify-release-keys: release-verify-keys ## Deprecated: use release-verify-keys
-	@:
+release-verify-published-tag: release-guard-tag-name
+	@./scripts/release-verify-published-tag.sh
 
-release-notes: ## Copy docs/releases/vX.Y.Z.md into dist/release
-	@notes_src="docs/releases/$(LIMENSAFE_RELEASE_TAG).md"; notes_dst="$(DIST_RELEASE)/release-notes-$(LIMENSAFE_RELEASE_TAG).md"; \
-	if [ ! -f "$$notes_src" ]; then echo "❌ Missing $$notes_src"; exit 1; fi; \
-	cp "$$notes_src" "$$notes_dst"; echo "✅ Copied $$notes_src → $$notes_dst"
+release-clean:
+	@test ! -L dist && test ! -e dist/release.prepublish.lock && test ! -L dist/release.prepublish.lock
+	@rm -rf dist/release dist/release.anchor dist/published dist/published.anchor
 
-release-verify-checksums: ## Verify SHA256SUMS and SHA512SUMS against artifacts
+release-verify-checksums:
 	@./scripts/verify-checksums.sh "$(DIST_RELEASE)"
 
-# Deprecated alias (kept for one cycle).
-verify-checksums: release-verify-checksums ## Deprecated: use release-verify-checksums
-	@:
+release-find-run: release-guard-tag-name ## Print LIMENSAFE_RELEASE_RUN_ID and LIMENSAFE_RELEASE_RUN_ATTEMPT for LIMENSAFE_RELEASE_TAG
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-find-run.sh
 
-release-upload: release-upload-provenance ## Upload provenance assets to GitHub (LIMENSAFE_RELEASE_TAG=vX.Y.Z)
-	@:
+release-download: release-guard-tag-version ## Download CI-built artifacts for the verified tag (workflow artifact)
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-verify-published-tag.sh
+	@./scripts/release-fetch-ci-artifacts.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
 
-release-upload-provenance: release-verify-upload-pin release-verify-checksums release-verify-keys release-verify-signatures ## Upload manifests, signatures, keys, notes
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" SIGNING_APP_NAME="$(BINARY_NAME)" ./scripts/release-upload-provenance.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+release-create-draft: release-guard-tag-version ## Create the draft GitHub release from verified local artifacts (maintainer only)
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-verify-published-tag.sh
+	@./scripts/release-create-draft.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
 
-release-upload-all: release-verify-upload-pin release-verify-checksums release-verify-keys release-verify-signatures ## Upload binaries + provenance (manual-only)
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" SIGNING_APP_NAME="$(BINARY_NAME)" ./scripts/release-upload.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+release-sign: release-guard-tag-version ## Sign checksum manifests with minisign and PGP (both required by publish)
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-verify-published-tag.sh
+	@./scripts/sign-release-manifests.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
 
-.PHONY: release-verify-inventory release-verify-build-inventory release-verify-upload-pin
-release-verify-upload-pin: release-verify-minisign-pin ## Bind supplied and staged minisign public material to committed anchors
-	@LIMENSAFE_MINISIGN_PUB="$(DIST_RELEASE)/$(BINARY_NAME)-minisign.pub" python3 scripts/release-pin.py verify-minisign
+release-export-keys: release-guard-tag-version ## Stage public signing keys from the verified tagged commit into dist/release
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-verify-published-tag.sh
+	@./scripts/release-stage-tagged-pubkeys.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
 
-release-verify-inventory: ## Require complete binary and signed-provenance inventory before upload
-	@SIGNING_ENV_PREFIX="$(SIGNING_ENV_PREFIX)" python3 scripts/release-inventory.py "$(DIST_RELEASE)" "$(BINARY_NAME)" "$(LIMENSAFE_RELEASE_TAG)" all
+release-verify-keys: release-guard-tag-name ## Compare staged public identity against the verified tag
+	@set -eu; work="$$(mktemp -d)"; trap 'rm -rf "$$work"' EXIT; \
+	./scripts/release-stage-tagged-pubkeys.sh "$$LIMENSAFE_RELEASE_TAG" "$$work"; \
+	for file in "$$work"/*; do \
+		staged="$(DIST_RELEASE)/$${file##*/}"; \
+		test -f "$$staged" && test ! -L "$$staged" && cmp "$$file" "$$staged" || exit 1; \
+	done
 
-release-verify-build-inventory: ## Require six binaries and exact checksum manifests before CI draft
-	@python3 scripts/release-inventory.py "$(DIST_RELEASE)" "$(BINARY_NAME)" "$(LIMENSAFE_RELEASE_TAG)" build
+release-verify-signatures: release-guard-tag-name ## Verify all four manifest signatures and both public keys (fail closed)
+	@./scripts/release-verify-signatures.sh --tag "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+
+release-notes: release-guard-tag-version
+	@set -euC; test ! -L dist && test ! -L "$(DIST_RELEASE)" && test ! -L "$(DIST_RELEASE).anchor"; \
+	commit="$$(awk -F= '$$1=="commit" {print $$2}' "$(DIST_RELEASE).anchor")"; \
+	printf '%s\n' "$$commit" | grep -Eq '^[0-9a-f]{40}$$'; \
+	git --no-replace-objects cat-file blob "$$commit:docs/releases/$$LIMENSAFE_RELEASE_TAG.md" > "$(DIST_RELEASE)/release-notes-$$LIMENSAFE_RELEASE_TAG.md"
+
+release-upload-provenance: release-guard-tag-version release-verify-keys release-verify-signatures release-verify-checksums ## Upload manifests + sigs + keys + notes (no binaries)
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" ./scripts/release-verify-published-tag.sh
+	@./scripts/release-upload-provenance.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+
+release-publish: release-guard-tag-version ## Promote the draft to published after byte-verifying it against the local signed set
+	@./scripts/release-publish.sh "$(LIMENSAFE_RELEASE_TAG)" "$(DIST_RELEASE)"
+	@echo "   View: https://github.com/fulmenhq/$(BINARY_NAME)/releases/tag/$(LIMENSAFE_RELEASE_TAG)"
+
+release-post-tag-selector: release-guard-tag-name ## Match the approved tag object and commit
+	@./scripts/release-post-tag-selector.sh
+
+release-record-anchor: release-guard-tag-version ## Verify published tag and record external ceremony anchor
+	@if [ -z "$(LIMENSAFE_EXPECTED_TAG_OBJECT)" ] || [ -z "$(LIMENSAFE_EXPECTED_COMMIT)" ]; then \
+		echo "❌ LIMENSAFE_EXPECTED_TAG_OBJECT and LIMENSAFE_EXPECTED_COMMIT are required (no local git rev-parse default)" >&2; \
+		exit 1; \
+	fi
+	@LIMENSAFE_RELEASE_TAG="$(LIMENSAFE_RELEASE_TAG)" \
+		LIMENSAFE_EXPECTED_TAG_OBJECT="$(LIMENSAFE_EXPECTED_TAG_OBJECT)" \
+		LIMENSAFE_EXPECTED_COMMIT="$(LIMENSAFE_EXPECTED_COMMIT)" \
+		./scripts/release-record-anchor.sh
+
+release-stage-published: release-guard-tag-name
+	@./scripts/release-stage-published.sh "$(DIST_PUBLISHED)"
+
+REGISTRY ?= all
+release-verify-registries: release-guard-tag-name
+	@./scripts/release-verify-registries.sh --directory "$(DIST_PUBLISHED)" --registry "$(REGISTRY)"
 
 build: sync-embedded-identity ## Build binary for current platform
 	@echo "→ Building $(BINARY_NAME) v$(VERSION)..."
@@ -374,13 +397,13 @@ test-standalone-binary: build  ## Verify built binary runs outside repo (catches
 bootstrap-smoke: build  ## End-to-end smoke (5 checks per partner-integration devlead spec)
 	@./scripts/bootstrap-smoke.sh "$(CURDIR)/bin/$(BINARY_NAME)"
 
-build-all:  ## Build multi-platform binaries and generate checksums (dev convenience; prefer release-build for releases)
+build-all:  ## Build multi-platform binaries and generate checksums (development only)
 	@echo "→ Building for multiple platforms..."
 	@mkdir -p bin
 	@GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-linux-amd64 ./cmd/$(BINARY_NAME)
-	@GOOS=darwin GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-darwin-amd64 ./cmd/$(BINARY_NAME)
 	@GOOS=darwin GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-darwin-arm64 ./cmd/$(BINARY_NAME)
 	@GOOS=windows GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-windows-amd64.exe ./cmd/$(BINARY_NAME)
+	@GOOS=windows GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-windows-arm64.exe ./cmd/$(BINARY_NAME)
 	@GOOS=linux GOARCH=arm64 go build -ldflags="$(LDFLAGS)" -o bin/$(BINARY_NAME)-linux-arm64 ./cmd/$(BINARY_NAME)
 	@cd bin && (sha256sum * > SHA256SUMS.txt 2>/dev/null || shasum -a 256 * > SHA256SUMS.txt)
 	@echo "✓ Multi-platform binaries built in bin/"
@@ -535,6 +558,7 @@ license-audit:  ## Audit for forbidden licenses
 update-licenses: license-inventory license-save  ## Update license inventory and texts
 
 clean:  ## Clean build artifacts and reports
+	@test ! -L dist && test ! -e dist/release.prepublish.lock && test ! -L dist/release.prepublish.lock
 	@echo "Cleaning artifacts..."
 	rm -rf bin/ dist/ coverage.out coverage.html
 	@echo "✅ Clean completed"
