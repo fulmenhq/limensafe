@@ -224,6 +224,18 @@ func TestFeature(t *testing.T) {
   `testdata/synthetic-acme/` and a corresponding T-numbered test
   reference in the test name.
 
+## Release tooling tests
+
+Set `LIMENSAFE_DECERNOR_BIN` to the absolute path of a trusted Decernor
+executable and run `make test-release-tag`. The shell suites use disposable
+Git repositories, temporary signing keys, and local GitHub and registry
+fixtures. The Go tests cover workflow dependencies and historical key validity.
+Install GnuPG, minisign, jq, zip, and Python 3 with PyYAML alongside Go and Git.
+
+`make test-release-tooling` compares every `scripts/*.test.sh` name with
+`config/release/tooling-suites.txt` before running the shell suites. Add a
+new suite to the sorted list in the same change as its test script.
+
 ## CI
 
 [CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
@@ -237,8 +249,9 @@ to pass. See [CI configuration](docs/development/ci.md#ci-jobs) for the
 platforms, runner image and exact tool versions.
 
 Release builds ([`.github/workflows/release.yml`](.github/workflows/release.yml))
-trigger on `v*` tag push; produce 6-platform binaries + checksum
-manifests; publish a draft GitHub Release for the manual signing flow.
+trigger on `v*` tag push. They verify the tag and build five native-platform
+artifacts with checksum manifests as a workflow artifact. The workflow has
+read-only authority and does not create a draft, sign, or publish.
 
 All CI jobs must pass before merge to `main`.
 

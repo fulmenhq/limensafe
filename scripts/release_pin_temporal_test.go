@@ -3,7 +3,6 @@
 package scripts
 
 import (
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +11,7 @@ import (
 )
 
 func TestReleaseTagPinnedHistoricalValidity(t *testing.T) {
-	script, err := filepath.Abs("release-pin.py")
+	script, err := filepath.Abs("release-openpgp.py")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +21,7 @@ func TestReleaseTagPinnedHistoricalValidity(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_, _ = tagRun("", tagEnv(), "gpgconf", "--homedir", h, "--kill", "all")
+			_, _ = historyRun("", historyEnv(), "gpgconf", "--homedir", h, "--kill", "all")
 			if err := os.RemoveAll(h); err != nil {
 				t.Error(err)
 			}
@@ -31,7 +30,7 @@ func TestReleaseTagPinnedHistoricalValidity(t *testing.T) {
 	}
 	home := newHome(t)
 	gpg := func(h, clock string, args ...string) string {
-		return tagMust(t, "", tagEnv(), "gpg", append([]string{"--homedir", h, "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", "--faked-system-time", clock}, args...)...)
+		return historyMust(t, "", historyEnv(), "gpg", append([]string{"--homedir", h, "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", "--faked-system-time", clock}, args...)...)
 	}
 	gpg(home, "20200101T000000", "--quick-gen-key", "History Fixture <history@example.test>", "ed25519", "cert", "never")
 	keys := func(h string) []string {
@@ -54,7 +53,7 @@ func TestReleaseTagPinnedHistoricalValidity(t *testing.T) {
 			pinHome := newHome(t)
 			input := func(clock, body string, args ...string) {
 				cmd := exec.Command("gpg", append([]string{"--homedir", pinHome, "--batch", "--yes", "--pinentry-mode", "loopback", "--passphrase", "", "--faked-system-time", clock}, args...)...)
-				cmd.Env, cmd.Stdin = tagEnv(), strings.NewReader(body)
+				cmd.Env, cmd.Stdin = historyEnv(), strings.NewReader(body)
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("fixture: %v %s", err, out)
 				}
@@ -128,56 +127,37 @@ func TestReleaseTagPinnedHistoricalValidity(t *testing.T) {
 				}
 			}
 			dir := t.TempDir()
-			git := func(args ...string) string { return tagMust(t, dir, tagEnv(), "git", args...) }
+			git := func(args ...string) string { return historyMust(t, dir, historyEnv(), "git", args...) }
 			git("init", "-q", "-b", "main")
 			git("config", "user.name", "History Fixture")
 			git("config", "user.email", "history@example.test")
 			if err := os.MkdirAll(filepath.Join(dir, "docs/security"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			tagWrite(t, filepath.Join(dir, "docs/security/release-signing-keys.asc"), gpg(pinHome, "20200104T000000", "--armor", "--export", primary)+"\n")
+			historyWrite(t, filepath.Join(dir, "docs/security/release-signing-keys.asc"), gpg(pinHome, "20200104T000000", "--armor", "--export", primary)+"\n")
 			if name == "revoked encryption" {
 				// Export maintenance must reject the revoked encryption packet,
 				// although historical tag verification ignores its revocation.
-				blob := make([]byte, 42)
-				copy(blob, "Ed")
-				mini := filepath.Join(dir, "fixture.pub")
-				tagWrite(t, mini, "untrusted comment: fixture\n"+base64.StdEncoding.EncodeToString(blob)+"\n")
-				mini, err = filepath.EvalSymlinks(mini)
-				if err != nil {
-					t.Fatal(err)
-				}
-				env := tagEnv("LIMENSAFE_GPG_HOMEDIR="+pinHome,
-					"LIMENSAFE_GPG_PRIMARY_FINGERPRINT="+primary, "LIMENSAFE_PGP_KEY_ID="+signer+"!", "LIMENSAFE_MINISIGN_PUB="+mini)
-				out, err := tagRun(dir, env, "python3", script, "export")
+				out, err := historyRun(dir, historyEnv(), "python3", script, "validate", "docs/security/release-signing-keys.asc", primary, signer)
 				if err == nil || !strings.Contains(out, "revoked key in public export") {
 					t.Fatalf("maintenance did not refuse encryption revocation: %v %s", err, out)
 				}
 			}
-			// Derive anchors from actual fixture public bytes. Structural-only
-			// inspection is necessary to construct intentionally historical pins;
-			// the public maintenance command must reject these expired pins now.
-			derive := `import importlib.util,sys,tempfile,pathlib
-spec=importlib.util.spec_from_file_location("pin",sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-with tempfile.TemporaryDirectory() as h:
- p,s=m.inspect(h,pathlib.Path(m.PIN).read_bytes(),structural=True)
- text,nd=m.anchors(p,"0"*64,"0"*16)
- m.install(m.TEXT,text);m.install(m.JSON,nd);m.install(m.SIGNER,(s+"\n").encode())
-`
-			tagMust(t, dir, tagEnv("PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", derive, script)
-			tagWrite(t, filepath.Join(dir, "VERSION"), "1.2.3\n")
+			historyWrite(t, filepath.Join(dir, "VERSION"), "1.2.3\n")
 			git("add", ".")
 			git("commit", "-q", "-m", "historical fixture")
 			wrapper := filepath.Join(home, "sign-"+strings.ReplaceAll(name, " ", "-"))
-			tagWrite(t, wrapper, "#!/bin/sh\nexec gpg --faked-system-time "+clock+" \"$@\"\n")
+			historyWrite(t, wrapper, "#!/bin/sh\nexec gpg --faked-system-time "+clock+" \"$@\"\n")
 			if err := os.Chmod(wrapper, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			// The signing keyring retains its original never-expiring binding.
 			// The pin contains a verified expiry update; this permits a genuine
 			// cryptographic negative signed after the pinned expiry.
-			tagMust(t, dir, tagEnv("GNUPGHOME="+home), "git", "-c", "gpg.program="+wrapper, "tag", "-s", "-u", signer+"!", "--cleanup=verbatim", "v1.2.3", "-m", "Release v1.2.3\n")
-			out, err := tagRun(dir, tagEnv("LIMENSAFE_RELEASE_TAG=v1.2.3"), "python3", script, "verify")
+			historyMust(t, dir, historyEnv("GNUPGHOME="+home), "git", "-c", "gpg.program="+wrapper, "tag", "-s", "-u", signer+"!", "--cleanup=verbatim", "v1.2.3", "-m", "Release v1.2.3\n")
+			obj := git("rev-parse", "refs/tags/v1.2.3")
+			pin := "docs/security/release-signing-keys.asc"
+			out, err := historyRun(dir, historyEnv(), "python3", script, "verify", obj, pin, primary, signer)
 			if (err == nil) != want {
 				t.Fatalf("historical result want=%v err=%v %s", want, err, out)
 			}
@@ -205,12 +185,12 @@ def without_revocation(home,*args,**kwargs):
         data=b"\n".join(line for line in data.splitlines() if not line.startswith((b"rev:",b"spk:")))+b"\n"
     return data
 m.gpg=without_revocation
-try: m.verify()
+try: m.verify(*sys.argv[-4:])
 except ValueError as error:
     assert str(error)=="revocation metadata missing",str(error)
 else: raise AssertionError("missing revocation metadata accepted")
 `
-				tagMust(t, dir, tagEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", missing, script)
+				historyMust(t, dir, historyEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", missing, script, obj, pin, primary, signer)
 				badClass := `import importlib.util,sys
 spec=importlib.util.spec_from_file_location("pin",sys.argv[1]);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 original=m.gpg
@@ -225,13 +205,13 @@ def invalid_class(home,*args,**kwargs):
         return ("\n".join(rows)+"\n").encode()
     return data
 m.gpg=invalid_class
-try: m.verify()
+try: m.verify(*sys.argv[-4:])
 except ValueError as error:
     assert str(error)=="key revocation class/target mismatch",str(error)
 else: raise AssertionError("invalid key revocation class accepted")
 `
 				for _, class := range []string{"", "28x,03", "ffx,03"} {
-					tagMust(t, dir, tagEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", badClass, script, class)
+					historyMust(t, dir, historyEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", badClass, script, class, obj, pin, primary, signer)
 				}
 			}
 			if name == "primary retired after signature" || name == "primary compromise after signature" {
@@ -254,7 +234,7 @@ def before_fpr(home,*args,**kwargs):
     block.insert(position,fpr)
     return b"\n".join(rows[:start]+block+rows[stop:])+b"\n"
 m.gpg=before_fpr
-try: m.verify()
+try: m.verify(*sys.argv[-4:])
 except ValueError as error:
     assert sys.argv[2]=="compromise" and str(error)=="compromise or unknown revocation reason",str(error)
 else: assert sys.argv[2]=="retired","compromise accepted"
@@ -263,8 +243,43 @@ else: assert sys.argv[2]=="retired","compromise accepted"
 				if name == "primary compromise after signature" {
 					policy = "compromise"
 				}
-				tagMust(t, dir, tagEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", ordered, script, policy)
+				historyMust(t, dir, historyEnv("LIMENSAFE_RELEASE_TAG=v1.2.3", "PYTHONDONTWRITEBYTECODE=1"), "python3", "-c", ordered, script, policy, obj, pin, primary, signer)
 			}
 		})
+	}
+}
+
+func historyEnv(extra ...string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		key := strings.SplitN(kv, "=", 2)[0]
+		if strings.HasPrefix(key, "LIMENSAFE_") || strings.HasPrefix(key, "GIT_") || key == "GNUPGHOME" || key == "CI" {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0"), extra...)
+}
+
+func historyRun(dir string, env []string, program string, args ...string) (string, error) {
+	cmd := exec.Command(program, args...)
+	cmd.Dir, cmd.Env = dir, env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func historyMust(t *testing.T, dir string, env []string, program string, args ...string) string {
+	t.Helper()
+	out, err := historyRun(dir, env, program, args...)
+	if err != nil {
+		t.Fatalf("%s %v: %v\n%s", program, args, err, out)
+	}
+	return strings.TrimSpace(out)
+}
+
+func historyWrite(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

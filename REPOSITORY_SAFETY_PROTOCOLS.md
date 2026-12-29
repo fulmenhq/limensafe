@@ -112,9 +112,9 @@ shared across fulmenhq workhorses (goneat, a sibling repo, limensafe). Blast
 radius is limited to one org by design.
 
 - **Private keys** remain in operator-controlled, out-of-tree storage.
-  PGP signing uses an explicitly selected isolated homedir.
-  `release-sign-pgp` rejects the resolved default `$HOME/.gnupg` keyring;
-  tag tooling requires the configured homedir.
+  OpenPGP signing uses an explicitly selected isolated homedir. Tag and
+  manifest tooling require the configured homedir and reject ambient keyring
+  selection.
 - **NEVER commit** any file from `$HOME/.minisign/` or any `.gnupg/`
   contents
 - **NEVER set** signing key paths to anything inside the repo tree
@@ -127,7 +127,7 @@ radius is limited to one org by design.
 - Verify keys are public-only before any release upload:
   `make release-verify-keys`
 - Canonical reference for the full signing flow:
-  [`~/dev/goneat/RELEASE_CHECKLIST.md`](../goneat/RELEASE_CHECKLIST.md)
+  [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md)
 
 ### App identity discipline
 
@@ -157,24 +157,19 @@ MUST agree with both YAMLs.
 
 ### Tagging and releases
 
-- **Release execution is run by devlead**; the **signing ceremony is
-  run by the maintainer (@3leapsdave) by hand — not automated in CI by
-  deliberate choice** (the signing scripts refuse to run when `CI=true`;
-  the org GPG key reserves a subkey for a future CI-signing decision).
-  See [`RELEASE_CHECKLIST.md` §Release roles & ownership](RELEASE_CHECKLIST.md#release-roles--ownership).
-- Only `main` is taggable
-- Tags are GPG-signed and annotated, following the `v<MAJOR.MINOR.PATCH>` convention
-- Tag message is the fixed line `Release <tag>`.
-- Create only with authorized `make release-tag`; independently inspect with
-  `make release-tag-verify`. Explicit tagger identity and isolated signing
-  keyring are required; no ambient identity or keyring fallback.
-- After separate authorization, `make release-tag-push` pushes only the
-  verified tag and reads back its object and target — this triggers
-  `.github/workflows/release.yml`
-- Release-tooling env vars are app-namespaced (`LIMENSAFE_RELEASE_TAG`,
-  `LIMENSAFE_MINISIGN_KEY`, `LIMENSAFE_MINISIGN_PUB`, `LIMENSAFE_PGP_KEY_ID`,
-  `LIMENSAFE_GPG_HOMEDIR`) so no ambient/external value bleeds in; how they
-  are provisioned is out-of-tree and out of scope for committed docs
+- The maintainer alone creates signed annotated tags, signs manifests, creates
+  drafts, and promotes releases. Devlead prepares and verifies source gates.
+- Only clean, synchronized `main` is taggable. `LIMENSAFE_RELEASE_TAG` is
+  explicit canonical `v<MAJOR.MINOR.PATCH>` and generic `RELEASE_TAG` is
+  rejected.
+- The ceremony uses `LIMENSAFE_DECERNOR_BIN` and the independently approved
+  `LIMENSAFE_GPG_PRIMARY_FINGERPRINT`. The tagger identity and signing subkey
+  are committed and read from the verified tag target.
+- The tag workflow is read-only. It verifies the tag and creates a workflow
+  artifact. It never signs, drafts, publishes, or changes package registries.
+- Immutable releases and the admin-only `v*` ruleset are checked at ceremony
+  time. Published tags and assets are never moved or replaced to correct a
+  release.
 - Full release ritual: [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md)
 
 ### Pushing to `main`
@@ -254,7 +249,8 @@ integration-partner spec). If it fails:
 2. Contact @3leapsdave privately (direct message or `security@fulmenhq.dev`),
    not a public issue
 3. Create a private hotfix branch; coordinate fix without exposure
-4. Release patch following the standard signing flow
+4. Release a new patch tag through the full standard signing flow. Do not move
+   a published tag or replace release assets.
 5. Disclose post-release per the disclosure policy
 
 ### Production-impacting bug
@@ -267,7 +263,8 @@ Example: scanner emits no findings on a known-positive corpus.
 3. Implement minimal fix with regression test against the synthetic
    corpus
 4. Fast-track review with @3leapsdave
-5. Release hotfix following [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md)
+5. Release a new hotfix tag through [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md).
+   Do not bypass staged-draft, immutable-release, or post-publication checks.
 6. Notify the maintainers (open an issue or tag @3leapsdave)
 
 ## Safety Checklist for Common Operations

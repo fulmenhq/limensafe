@@ -341,7 +341,7 @@ When you add a new error path inside `internal/cmd/scan.go`:
 | Target                          | What it does                                                                                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `make build`                    | builds `bin/limensafe` for the current platform                                                                                                                    |
-| `make build-all`                | builds 5-platform dev binaries to `bin/` (release path is `make release-build`)                                                                                    |
+| `make build-all`                | builds 5-platform dev binaries to `bin/` (development only)                                                                                                        |
 | `make test`                     | full Go test suite, including integration                                                                                                                          |
 | `make test-cov`                 | tests with coverage                                                                                                                                                |
 | `make lint`                     | `golangci-lint` + project rules                                                                                                                                    |
@@ -470,28 +470,12 @@ level:
 1. `make prepush` clean on `main`
 2. `make verify-version-alignment` passes
 3. `make bootstrap-smoke` passes (end-to-end CLI proof)
-4. Signed tag — maintainer-authorized `make release-tag`, independent
-   inspection with `make release-tag-verify`, then separately authorized
-   `make release-tag-push`. Supply explicit `LIMENSAFE_TAGGER_NAME`,
-   `LIMENSAFE_TAGGER_EMAIL`, `LIMENSAFE_PGP_KEY_ID` and isolated
-   `LIMENSAFE_GPG_HOMEDIR`; see `RELEASE_CHECKLIST.md` for binding and
-   GitHub verification gates. Do not create unsigned tags by hand.
-5. CI publishes a **draft** GitHub release with 6-platform binaries +
-   SHA256SUMS/SHA512SUMS
-6. With separate signing authorization, follow `RELEASE_CHECKLIST.md`:
-   `make release-sign` signs both manifests with minisign, and
-   `make release-export-keys` exports minisign public material. Optional
-   `make release-sign-pgp` produces both PGP signatures and the whole
-   committed public export together. Private keys stay out of tree;
-   use the defined env vars, including isolated `LIMENSAFE_GPG_HOMEDIR`
-   for PGP signing. `release-sign-pgp` rejects the resolved default
-   `$HOME/.gnupg`; tag tooling requires the configured homedir.
-7. Upload signatures + public keys as provenance assets via
-   `make release-upload`
-8. Flip draft → published in the GitHub UI
-
-CI signing (vs manual) is a future automation enhancement — see
-`.github/workflows/release.yml` header comment for the wiring path.
+4. The maintainer prepares, signs, inspects and pushes the version tag.
+5. Read-only CI builds five native binaries and two checksum manifests.
+6. The maintainer independently verifies the tag and CI artifact, creates the
+   draft, signs both manifests with OpenPGP and minisign, and uploads provenance.
+7. Follow the checklist to verify the draft, publish the immutable release
+   and verify it against the retained record from a separate clone.
 
 ## Issue, PR, and review norms
 

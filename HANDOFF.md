@@ -71,7 +71,7 @@ section ends with **pointers to deeper docs** when you want them.
 ├── config/agentic/roles/   # Crucible role catalog (synced from SSOT)
 ├── .fulmen/app.yaml        # canonical app identity
 ├── .github/workflows/      # ci.yml + release.yml
-├── Makefile                # build, test, lint, release-build, sign, etc.
+├── Makefile                # build, test, lint, tag and publication gates
 ├── VERSION                 # source of truth for the version string
 ├── README.md               # user-facing
 ├── CONTRIBUTING.md         # developer-facing (you live here)
@@ -334,10 +334,9 @@ the slower second-pass.
 
 **Decision**: limensafe is pure Go. No cgo dependencies.
 
-**Why**: Cross-compile to 6 platforms from a single Linux/x86_64
-runner. No host glibc/musl drama. No build-time surprises in the
-release pipeline. Statically-linked binaries that drop into any
-container or hook environment.
+**Why**: Build the release natively on five platform cells. No host
+glibc/musl drama. No build-time surprises in the release pipeline.
+Statically-linked binaries drop into any container or hook environment.
 
 **Implication for you**: NER (v0.1.0 directional) needs an out-of-
 process sidecar (Presidio) or pure-Go ONNX runtime, not a cgo binding

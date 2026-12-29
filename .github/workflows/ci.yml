@@ -28,6 +28,10 @@ jobs:
           command -v gpg
           command -v gpgconf
           command -v bash
+          sudo apt-get update
+          sudo apt-get install -y minisign jq python3-yaml
+          export LIMENSAFE_DECERNOR_BIN
+          LIMENSAFE_DECERNOR_BIN="$(./scripts/ci-install-decernor.sh "$(mktemp -d)")"
           make test-release-tag
   # Container-based format checking (LOW friction)
   # Uses goneat-tools-runner which has foundation tools pre-installed.
