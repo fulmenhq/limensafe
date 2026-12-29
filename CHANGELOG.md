@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and limensafe adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
 
-## [v0.2.1] — 2026-10-02
+## [v0.2.1] — 2026-12-28
 
 ### Added
 
@@ -15,9 +15,11 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
   entry appears to match everything. Results and exit codes are unchanged.
 - Release-mode coverage gates for `scan` and `audit-publish`, with
   reason-specific skip ceilings and explicit coverage summaries.
-- Signed annotated release-tag tooling, committed public verification
-  pins, isolated signature verification, and a signature gate before
-  draft release creation.
+- Signed annotated tags, committed public keys and fingerprint anchors,
+  and verification of published assets against the signed manifests.
+- A read-only workflow builds native binaries. The maintainer verifies
+  the workflow artifact, creates the draft, and checks the immutable
+  release and its attestations after publication.
 
 ### Changed
 
@@ -30,10 +32,17 @@ For the forward-looking plan see [`docs/roadmap.md`](docs/roadmap.md).
   is unchanged.
 - Updated gofulmen to v0.4.0 and chi to v5.5.0. Removed unconditional
   forwarded-client-IP rewriting from the HTTP middleware stack.
-- Builds use Go 1.26.12. Native Linux smoke uses the musl runner v0.5.20.
+- Builds use Go 1.26.12. CI uses goneat-tools-runner v0.5.20 and
+  golangci-lint 2.14.0.
 - `serve` uses the sysprims-backed signal manager. Unix SIGHUP validates
   configuration and leaves the server running. Control signal requests
   reject trailing JSON and bodies over 8 KiB.
+- Both checksum manifests require minisign and OpenPGP signatures.
+
+### Removed
+
+- The Intel macOS binary (`limensafe-darwin-amd64`) is retired. macOS builds
+  target Apple silicon. Linux and Windows retain amd64 and arm64 binaries.
 
 ### Fixed
 

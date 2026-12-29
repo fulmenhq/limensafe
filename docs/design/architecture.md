@@ -205,7 +205,10 @@ V1 extractors:
 - commit message scanner
 - plain text scanner
 - Markdown scanner
-- JSON/YAML scanner using decoded values plus structured paths
+- JSON and YAML files scanned as stored text
+
+V1 matches stored bytes. It does not decode JSON or YAML escapes, derive
+structured paths from those values, or resolve XML character references.
 
 Planned extractors:
 

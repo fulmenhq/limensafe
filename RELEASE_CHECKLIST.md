@@ -25,15 +25,16 @@ profile in [PDR-0008 and PDR-0010 conformance](docs/security/decisions/PDR-0008-
 - [ ] `make check-all`, `make bootstrap-smoke`, integration tests, and
       `make pr-final` pass from a clean checkout.
 - [ ] A fresh clone passes `make check-all`.
-- [ ] The public-baseline self-scan is refreshed with `make limensafe-attest`.
-      The resulting `.limensafe/scan-attestation.json` is committed as the
-      final attestation-only change, followed by `make limensafe-verify`.
 - [ ] The maintainer performs the required deep scan with an out-of-tree
       catalog. Catalog locations, vocabulary, findings, and triage records
       remain outside the repository.
 - [ ] The publish surface is inspected for protected data, internal routing
-      details, local paths, and stale template material. A visibility flip or
-      history rewrite also requires the repository's publish-surface audit.
+      details, local paths, and stale template material. For a visibility flip
+      or history rewrite, run `limensafe audit-publish --remote origin --mode release`
+      with the approved external catalog and `--visibility public_oss`.
+      Require exit 0 and `summary.publish_safe` true. Check `summary.coverage`.
+      Only skips within explicit ceilings can be acknowledged. Coverage
+      gaps fail the gate even with zero findings.
 - [ ] `LIMENSAFE_RELEASE_TAG` is set explicitly to canonical `vX.Y.Z`.
       Generic `RELEASE_TAG` is rejected.
 
@@ -66,9 +67,29 @@ The maintainer uses an absolute `LIMENSAFE_DECERNOR_BIN` and the approved
 identity come from the verified tagged commit.
 
 ```sh
-LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-preflight
 LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-prepare-tag-message
-# Complete and review the generated message and attribution footer first.
+```
+
+- [ ] Complete and review the tag message and attribution footer before
+      starting the final scan. Enable immutable releases before
+      `release-preflight`, which requires them.
+- [ ] Once the release pack has merged and the maintainer is ready, create
+      a branch from the updated `main`. Run `make limensafe-attest` with the
+      public baseline. Commit only `.limensafe/scan-attestation.json`, run
+      `make limensafe-verify`, and open a separate attestation-only PR.
+      The pack's squash merge changes the commit the scan must cover.
+- [ ] Keep `main` frozen except for that PR until the tag is pushed. After
+      checks pass, squash-merge the attestation PR and update the clean
+      `main` checkout. Verify that its parent is the scanned commit and
+      only the attestation changed.
+- [ ] Finish within **60 minutes of the scan**, including PR checks, merge,
+      `release-preflight`, `release-tag`, and `release-push-tag`. Each of
+      those three targets checks freshness. If time expires or the source
+      changes, stop and repeat the attestation process on the updated source.
+      Do not push a tag made against an earlier commit.
+
+```sh
+LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-preflight
 LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-tag
 LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-verify-tag
 # Inspect the tag object and commit independently. Authorize the push separately.
@@ -141,7 +162,10 @@ LIMENSAFE_RELEASE_TAG=vX.Y.Z make release-verify-registries
       tag and intent, and matches the retained record byte-for-byte.
 - [ ] `release-stage-published` verifies release attestations, every asset,
       manifests, signatures, committed public blobs, and the record from a
-      clean staging directory.
+      clean staging directory. For a consumer install, verify both signatures
+      on each manifest using the tagged keys, then compare the downloaded
+      binary’s SHA-256 and SHA-512 digests with its exact manifest entries
+      before running `limensafe version`.
 - [ ] Registry verification completes in order for the Go module proxy and
       checksum database, `fulmenhq/homebrew-tap`, and `fulmenhq/scoop-bucket`.
       Each package surface uses the declared raw binary digest.

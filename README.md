@@ -16,9 +16,10 @@ relationship and context clues that organizations define as confidential.
 Schema-backed catalogs, repo-safe configuration, redaction-safe output, and
 pre-commit / CI workflows make the safe path mechanical instead of memory-based.
 
-**v0.2.1 in brief:** explicit release-mode coverage gates for `scan` and
-`audit-publish`, versioned coverage summaries, committed public release
-verification pins, and signed-tag verification before draft creation.
+**v0.2.1 in brief** — In release mode, `scan` and `audit-publish` exit 1
+when coverage is incomplete, even with zero findings. The
+[release verification guide](docs/security/README.md) describes the signed
+tag, committed public keys and signed checksum manifests.
 See the [migration notes](docs/releases/v0.2.1.md#migration) for schema
 discriminators and incomplete-coverage exit behavior. Catalogs, allowlists,
 redaction-safe output and local scan workflows remain available.
@@ -283,6 +284,12 @@ git commit -m "chore(attest): refresh limensafe scan attestation"
 `attest` forwards scan diagnostics to stderr even on success. Catalog
 warnings and skip messages stay out of the attestation JSON.
 
+**Keep private-catalog attestations private.** The `catalog_id_hash` field
+is an unkeyed SHA-256 digest of catalog names and contents. Someone who can
+guess a small catalog can check that guess against the digest. Use the
+public baseline for published attestations and keep private scan evidence
+outside the repository.
+
 `limensafe verify-attestation --mode push` reads the attestation from the
 committed `HEAD:.limensafe/scan-attestation.json` blob, not the working tree.
 Push mode accepts an attestation bound to `HEAD`, or to `HEAD~1` only when
@@ -411,6 +418,11 @@ unfollowed symlinks, missing objects and an unscanned primary baseline cannot be
 cleared by counts. `complete` covers only selected scope after exclusions;
 `acknowledged` is an accepted uninspected-content exception. See
 [scan modes](docs/usage/scan-modes.md#release-coverage-gate).
+
+**What the scanner reads.** Text scans match the bytes as stored. They do
+not decode JSON or YAML escapes or XML character references. Even with
+`complete` coverage, a literal rule for `Acme` can miss `A\u0063me` in JSON.
+Check decoded values separately when reviewing structured data.
 
 - Counters are stable: `files_scanned`, `bytes_scanned`, `files_skipped`,
   `directories_skipped`, and `files_skipped_by_reason` are always present
